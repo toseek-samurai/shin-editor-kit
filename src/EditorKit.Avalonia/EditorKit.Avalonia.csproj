@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Native Avalonia code editor with independent views of an EditorKit document.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />
+    <PackageReference Include="Avalonia" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,159 @@
+# Stage 5: local language services
+
+[Install from the local feed](stage-2.md#install-locally). Reference only the adapters the application uses.
+Neither EditorKit.Core nor EditorKit.Avalonia depends on a compiler or a SQL parser.
+
+```xml
+<PackageReference Include="EditorKit.CSharp" Version="0.1.0-preview.8" />
+<PackageReference Include="EditorKit.Sql" Version="0.1.0-preview.8" />
+```
+
+## C# with Roslyn
+
+In **Inventory.cs**, put the caret on the call to `Quote`. F12 selects its declaration. Shift+F12
+cycles through references by symbol identity in the same document. Try Ctrl+Shift+Space inside
+the argument list or type a comma. The highlighted parameter follows named arguments. For a
+member list type a dot after `item` or press Ctrl+Space. Hover and F1 show semantic information.
+
+![C# signature and active argument](csharp-signature.png)
+
+```csharp
+using EditorKit.Core;
+using EditorKit.CSharp;
+
+var language = CSharpLanguage.Create();
+var doc = new EditorDocument("class Sample { int Twice(int n) => n + n; }");
+var source = doc.Snapshot;
+var analysis = await language.Analyzer!.AnalyzeAsync(source, CancellationToken.None);
+int at = source.GetText().IndexOf("n +", StringComparison.Ordinal);
+var uses = await language.Navigation!.GetTargetsAsync(source, at, CancellationToken.None);
+if (!analysis.Diagnostics.IsEmpty || uses?.Definition is null || uses.References.Length != 2)
+    throw new InvalidOperationException();
+```
+
+Assign `editor.Language = language` on the UI thread. The default references come from the installed
+runtime (core, System.Runtime, Console and LINQ), resolved only on first use. For a real project pass
+`CSharpLanguage.Create(compilation, originalTree)`. The adapter replaces that tree in an immutable
+compilation for each revision. Omit the tree to add a new file. Reassign a new language instance when
+references, options or another file changes. For single-file hosts without assembly locations supply
+a compilation with explicit metadata references. The host owns project loading.
+
+The adapter uses [Microsoft.CodeAnalysis.CSharp 5.0.0](https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp/5.0.0)
+and its [semantic model](https://learn.microsoft.com/en-us/dotnet/csharp/roslyn-sdk/get-started/semantic-analysis).
+It never emits or executes the buffer. It does not run MSBuild, code generators or third-party analyzers.
+Results are for the active file, not project-wide find-usages. Completion looks up visible symbols or
+receiver members, limits names and groups overloads by name; it is not the IDE's full completion engine.
+Call help targets a resolved method or a single candidate. A declaration outside the buffer has no local
+jump target. Inputs above 262,144 UTF-16 units get a limit notice; at most 200 diagnostics are displayed.
+
+## Supply SQL metadata
+
+Open **products.pg.sql**. The price filter can use the known `tenant_id, price` key prefix. The
+category filter has no corresponding leading key. The blue price note comes from a host validator,
+not from the indexing rule. Type `p.` to see the host's column names, types and descriptions.
+**events.ch.sql** uses a different catalog; try `e.` and inspect `FINAL` and `PREWHERE`.
+
+![PostgreSQL metadata, host policy and index advice](postgres-catalog.png)
+
+The following is a complete nonvisual example. It needs only EditorKit.Sql and the transitive Core.
+Use the same language instance in a control or inject it with `JavaScriptLanguage.Create("sql", sql)`.
+
+```csharp
+using EditorKit.Core;
+using EditorKit.Sql;
+
+var products = new SqlTable("products",
+[
+    new("id", "bigint"), new("tenant_id", "integer"),
+    new("price", "numeric", "Published unit price"), new("category", "text")
+], "store")
+{
+    Indexes = [
+        new("pk", ["id"], IsUnique: true),
+        new("by_tenant_price", ["tenant_id", "price"])
+    ]
+};
+var catalog = new SqlCatalog(SqlDialect.PostgreSql, [products])
+{
+    DefaultSchema = "store",
+    Parameters = [new("tenantId", "integer"), new("minimum", "numeric")]
+};
+var sql = SqlLanguage.Create(catalog, new ExplicitColumnsValidator(), new PricePolicy());
+var source = new EditorDocument("SELECT * FROM products p WHERE p.price > :minimum").Snapshot;
+var result = await sql.Analyzer!.AnalyzeAsync(source, CancellationToken.None);
+var codes = result.Diagnostics.Select(d => d.Code).ToArray();
+if (!codes.SequenceEqual(["sql.wildcard", "NO_INDEX_FOR_FILTER", "shop.price"]))
+    throw new InvalidOperationException();
+
+sealed class PricePolicy : ISqlValidator
+{
+    public IEnumerable<Diagnostic> Validate(SqlValidationContext context, CancellationToken token)
+    {
+        foreach (var filter in context.Filters)
+        {
+            token.ThrowIfCancellationRequested();
+            if (filter is { Table.QualifiedName: "store.products", Column.Name: "price", Clause: "WHERE" })
+                yield return new(filter.Range, "Check the currency of this amount.", DiagnosticSeverity.Information)
+                    { Code = "shop.price" };
+        }
+    }
+}
+```
+
+1. Build the immutable catalog outside the UI thread. Supply only authorized names, types, descriptions
+   and key metadata. Never supply row data, bind values or credentials. Names are physical names, not SQL
+   fragments. Use a separate catalog for each effective connection, identity and schema revision.
+2. On a context switch disconnect the old language immediately. Verify the request still belongs to
+   the selected context after loading. Then assign `editor.Language = SqlLanguage.Create(newCatalog, ...)`
+   on the UI thread. Recreate outer JavaScript or Markdown adapters when their embedded catalog changes.
+   No mutable global registry or database connection is involved.
+3. Set `IsComplete` **only** for a complete table inventory. For a partial column listing, set
+   `ColumnsComplete = false`. Missing metadata is not a missing database object. To work without a
+   catalog use `new SqlCatalog(SqlDialect.ClickHouse, [])`. The dictionary overload remains available
+   for simple PostgreSQL column lists with no index knowledge.
+4. `Indexes = null` means unknown and disables index advice. `Indexes = []` means a verified empty list.
+   List **key columns in order**, not INCLUDE columns. Mark invalid, unready or non-live indexes
+   `IsUsable: false`. Mark partial, expression and other unsupported indexes `IsSimpleBTree: false`.
+   A usable non-simple index suppresses the heuristic for that table rather than guessing its applicability.
+   Mark views and foreign tables `IsPhysical = false`. Turn off the heuristic entirely with `AdviseIndexes = false`.
+
+### Validation boundary
+
+- A tolerant token pass supports a single outer SELECT, FROM/JOIN aliases, qualified columns, relation
+  names and named parameters. Identifiers fold to lowercase when unquoted in PostgreSQL. ClickHouse
+  uses case-sensitive catalog names. Completion never guesses between duplicate aliases or schemas.
+  Ambiguous bare column filters are skipped. Only a uniquely matching column prefix offers a correction.
+- [SqlParserCS 0.6.5](https://github.com/TylerBrinks/SqlParser-cs) provides dialect tokenization and an AST
+  check for local rules. Failed or unsupported parsing suspends the rules; lack of diagnostics does **not**
+  certify valid SQL. No general CTE, nested SELECT, union or procedural scope resolution. The adapter
+  recognizes direct equality and range comparisons under conjunctions, not arbitrary expressions,
+  OR branches or functions wrapping columns. A missing filter in this model is not proof of its absence.
+- PostgreSQL `NO_INDEX_FOR_FILTER` is advisory. It checks the leading column or equality-constrained
+  preceding keys of the same alias in WHERE and JOIN ON. A complete unique key compared to values in
+  WHERE suppresses additional index hints for that alias. This is not planner equivalence:
+  [PostgreSQL can use other access paths, including skip scans](https://www.postgresql.org/docs/current/indexes-multicolumn.html).
+  No index DDL or automatic database changes. Validate performance separately using the target planner.
+- ClickHouse does not inherit PostgreSQL warnings. Its [sparse primary index](https://clickhouse.com/docs/primary-indexes)
+  requires different evidence. PREWHERE predicates are available to host validators for supported shapes.
+- Rules are trusted in-process code. They run on analysis workers, not in the completion path. Use bounded,
+  cancellable work. Return UTF-16 spans in the provided snapshot. Never retain a live control. A fix must
+  belong to that snapshot; projections recheck all edits. The optional `ExplicitColumnsValidator` flags
+  a projected star, not COUNT(*) or multiplication. See [both sample catalogs](../samples/EditorKit.Playground/StoreCatalog.cs).
+- Budget: 65,536 UTF-16 units, 8,192 non-whitespace tokens, 64 levels of parentheses and up to 100 results
+  per completion or analysis. SQL is not executed. JavaScript holes retain their synthetic placeholders;
+  no interpolated value reaches the parser.
+
+## Extension points and verification
+
+Implement `ISignatureHelpProvider` or `ISymbolNavigationProvider` independently and attach via the
+`Signatures` and `Navigation` properties of `EditorLanguage`. A signature's active span is relative to
+its **label**. Symbol ranges are relative to the requested **snapshot**. The control cancels work on
+movement or replacement, and validates view, revision, selection and provider before display.
+`LanguageRevisionCache<T>` shares one weakly keyed parse across services; put optional expensive
+work outside its factory. These additional services are for the top-level language in this preview.
+There is no LSP transport, workspace rename or cross-file navigation yet.
+
+Run the [standard verification](../README.md#verify). See [Roslyn tests](../tests/EditorKit.Tests/CSharpTests.cs),
+[SQL tests](../tests/EditorKit.Tests/SqlTests.cs) and [native service smoke](../samples/EditorKit.Playground/MainWindow.ServiceSmoke.cs).
+The desktop checks exercise C# navigation and signatures, stale responses, schema completion and validator output.
+Windows x64 and Ubuntu x64 via WSLg run binaries cross-built on macOS arm64. The WPF probe checks only Core.

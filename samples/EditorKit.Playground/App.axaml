@@ -1,0 +1,144 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="EditorKit.Playground.App" RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="ScrollBarForeground">#404654</SolidColorBrush>
+          <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver">#626D84</SolidColorBrush>
+          <SolidColorBrush x:Key="ScrollBarButtonArrowForeground">#717E96</SolidColorBrush>
+          <SolidColorBrush x:Key="Surface">#1A1D24</SolidColorBrush>
+          <SolidColorBrush x:Key="Bar">#20232B</SolidColorBrush>
+          <SolidColorBrush x:Key="Edge">#30343F</SolidColorBrush>
+          <SolidColorBrush x:Key="Ink">#E8ECF4</SolidColorBrush>
+          <SolidColorBrush x:Key="Soft">#B8C0D0</SolidColorBrush>
+          <SolidColorBrush x:Key="Muted">#919BAF</SolidColorBrush>
+          <SolidColorBrush x:Key="Mint">#66E1BE</SolidColorBrush>
+          <SolidColorBrush x:Key="MintArea">#1D3A37</SolidColorBrush>
+          <SolidColorBrush x:Key="Blue">#80C1FF</SolidColorBrush>
+          <SolidColorBrush x:Key="Violet">#C1A6FD</SolidColorBrush>
+          <SolidColorBrush x:Key="Amber">#F2C07F</SolidColorBrush>
+          <SolidColorBrush x:Key="Problem">#FF8292</SolidColorBrush>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="ScrollBarForeground">#C0CADA</SolidColorBrush>
+          <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver">#8E9BAD</SolidColorBrush>
+          <SolidColorBrush x:Key="ScrollBarButtonArrowForeground">#798496</SolidColorBrush>
+          <SolidColorBrush x:Key="Surface">#F6F7FA</SolidColorBrush>
+          <SolidColorBrush x:Key="Bar">#EDF0F5</SolidColorBrush>
+          <SolidColorBrush x:Key="Edge">#D6DBE4</SolidColorBrush>
+          <SolidColorBrush x:Key="Ink">#1E2634</SolidColorBrush>
+          <SolidColorBrush x:Key="Soft">#424C61</SolidColorBrush>
+          <SolidColorBrush x:Key="Muted">#606A7E</SolidColorBrush>
+          <SolidColorBrush x:Key="Mint">#006C58</SolidColorBrush>
+          <SolidColorBrush x:Key="MintArea">#D8EFE9</SolidColorBrush>
+          <SolidColorBrush x:Key="Blue">#1567A0</SolidColorBrush>
+          <SolidColorBrush x:Key="Violet">#7050B3</SolidColorBrush>
+          <SolidColorBrush x:Key="Amber">#966215</SolidColorBrush>
+          <SolidColorBrush x:Key="Problem">#B52838</SolidColorBrush>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <SolidColorBrush x:Key="ScrollBarTrackFill">Transparent</SolidColorBrush>
+      <SolidColorBrush x:Key="ScrollBarTrackFillPointerOver">Transparent</SolidColorBrush>
+      <SolidColorBrush x:Key="ScrollBarBackground">Transparent</SolidColorBrush>
+      <SolidColorBrush x:Key="ScrollBarBackgroundPointerOver">Transparent</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonBackgroundDisabled">Transparent</SolidColorBrush>
+      <FontFamily x:Key="Lucide">avares://EditorKit.Playground/Assets/Lucide#lucide</FontFamily>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.icon">
+      <Setter Property="FontFamily" Value="{StaticResource Lucide}" />
+      <Setter Property="FontSize" Value="17" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="11,0,0,8" />
+    </Style>
+    <Style Selector="Border.sep">
+      <Setter Property="Background" Value="{DynamicResource Edge}" />
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Margin" Value="6,0" />
+    </Style>
+    <Style Selector="TextBox.search">
+      <Setter Property="Background" Value="{DynamicResource Bar}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style Selector="TextBox.search:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource Bar}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Mint}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="TextBox.search:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource Bar}"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Soft}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Width" Value="32" />
+    </Style>
+    <Style Selector="Button.tiny">
+      <Setter Property="Width" Value="25" />
+      <Setter Property="Height" Value="25" />
+    </Style>
+    <Style Selector="Button.tiny TextBlock.icon">
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="Button.file">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="11,0,5,0" />
+      <Setter Property="Height" Value="34" />
+    </Style>
+    <Style Selector="Button.current">
+      <Setter Property="Foreground" Value="{DynamicResource Mint}" />
+      <Setter Property="Background" Value="{DynamicResource MintArea}" />
+    </Style>
+    <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Edge}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    </Style>
+    <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource MintArea}" />
+      <Setter Property="Foreground" Value="{DynamicResource Mint}" />
+    </Style>
+    <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+      <Setter Property="Opacity" Value="0.5" />
+    </Style>
+    <Style Selector="GridSplitter:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Mint}" />
+    </Style>
+  </Application.Styles>
+</Application>

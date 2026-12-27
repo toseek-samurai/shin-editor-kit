@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Language injections for Markdown documents in EditorKit.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />
+    <PackageReference Include="Markdig" />
+  </ItemGroup>
+</Project>

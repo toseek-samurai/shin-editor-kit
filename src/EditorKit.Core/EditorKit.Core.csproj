@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Persistent editor snapshots, grouped text edits, navigation and literal search for .NET.</Description>
+  </PropertyGroup>
+</Project>

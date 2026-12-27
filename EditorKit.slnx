@@ -1,0 +1,21 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EditorKit.Core/EditorKit.Core.csproj" />
+    <Project Path="src/EditorKit.CSharp/EditorKit.CSharp.csproj" />
+    <Project Path="src/EditorKit.Sql/EditorKit.Sql.csproj" />
+    <Project Path="src/EditorKit.Json/EditorKit.Json.csproj" />
+    <Project Path="src/EditorKit.Markdown/EditorKit.Markdown.csproj" />
+    <Project Path="src/EditorKit.JavaScript/EditorKit.JavaScript.csproj" />
+    <Project Path="src/EditorKit.Avalonia/EditorKit.Avalonia.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/EditorKit.Orbit/EditorKit.Orbit.csproj" />
+    <Project Path="samples/EditorKit.Playground/EditorKit.Playground.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EditorKit.Tests/EditorKit.Tests.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/EditorKit.Comparison/EditorKit.Comparison.csproj" />
+  </Folder>
+</Solution>

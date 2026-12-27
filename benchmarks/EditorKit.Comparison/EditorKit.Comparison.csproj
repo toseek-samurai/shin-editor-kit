@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/EditorKit.Core/EditorKit.Core.csproj" />
+    <ProjectReference Include="../../src/EditorKit.Json/EditorKit.Json.csproj" />
+    <ProjectReference Include="../../src/EditorKit.Markdown/EditorKit.Markdown.csproj" />
+    <PackageReference Include="Avalonia.AvaloniaEdit" />
+  </ItemGroup>
+</Project>

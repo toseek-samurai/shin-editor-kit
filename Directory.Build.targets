@@ -1,0 +1,10 @@
+<Project>
+  <!-- The GitHub Source Link provider in SDK 10 rejects Git SHA-256 revision IDs.
+       Keep the full revision in the assembly and package, never truncate it. -->
+  <Target Name="SkipUnsupportedSourceLinkHash" AfterTargets="InitializeSourceControlInformation"
+          Condition="'$(SourceRevisionId.Length)' == '64'">
+    <PropertyGroup>
+      <EnableSourceLink>false</EnableSourceLink>
+    </PropertyGroup>
+  </Target>
+</Project>

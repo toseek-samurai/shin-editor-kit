@@ -1,0 +1,96 @@
+# EditorKit local preview
+
+Use a .NET 10 desktop host with Avalonia 12.1.4 and a theme. Reference EditorKit.Avalonia and, for JSON, EditorKit.Json at the same preview version. Both reference EditorKit.Core transitively. The public interface is experimental.
+
+## First editor
+
+Create this window on the UI thread after initializing Avalonia. Assign it to your desktop application's main window. Remove the Json import and Language assignment for plain text.
+
+```csharp
+using Avalonia.Controls;
+using EditorKit.Avalonia;
+using EditorKit.Core;
+using EditorKit.Json;
+
+public sealed class EditorWindow : Window
+{
+    public EditorDocument Source { get; } = new("""{"mode":"dark"}""");
+    public CodeEditor Editor { get; }
+
+    public EditorWindow()
+    {
+        Editor = new CodeEditor
+        {
+            Document = Source,
+            Language = JsonLanguage.Create("""
+                {"type":"object","properties":{"mode":{"enum":["dark","light"]}}}
+                """),
+            TabSize = 2
+        };
+        Content = Editor;
+        Opened += (_, _) =>
+        {
+            // For this tiny sample only. Search large snapshots on a worker.
+            var hits = SearchResults.Find(Source.Snapshot, "dark");
+            Editor.Matches = hits;
+            if (hits.Count > 0) Editor.SelectMatch(0);
+        };
+    }
+}
+```
+
+## Host contract
+
+- Wait for attachment before assigning search highlights or selecting text. Share the document between views or use `EditorDocument.ReadOnly(Source.Snapshot)` for a pinned revision.
+- Keep writes on the UI thread. Capture immutable snapshots for background work. Validate request, context, view and snapshot before displaying results. The host handles storage, encoding, permissions and persistence.
+- Use `new EditorLanguage(Analyzer: analyzer, Completion: provider)` for custom capabilities. Either provider is optional. No process-wide registration. Replace the instance on a context change. Report provider failures through `LanguageFailed`; avoid logging source text.
+- Set `Editor.ShowInlineDiagnostics` per pane. F8 and Shift+F8 navigate issues; `Editor.GoToNextDiagnostic()` is the same forward command. The host can read `Editor.DiagnosticAtCaret` and `Editor.HighestDiagnosticSeverity` without rescanning the list. Pinned views never offer fixes.
+- Use Ctrl+Space for suggestions, F1 for documentation, Ctrl+. for a proposed fix, Enter to accept and Escape to cancel. A correction is explicit and undoable.
+- JSON supports a local subset: single type, properties, required, boolean additionalProperties, one items schema, enum, default and description. Unsupported constraints are rejected. URLs and references are never fetched. Beyond 1,048,576 UTF-16 units or 131,072 tokens, analysis reports a limit and completion stops. This is not full JSON Schema validation.
+
+## Multiple carets
+
+After attachment use `Editor.SetSelections([new EditorSelection(new TextPoint(0, 1)), new EditorSelection(new TextPoint(0, 7))], primaryIndex: 1)`.
+Typing edits both positions as one transaction. `Editor.Selections` is ordered by document position, while
+`Editor.SelectedText` describes only the primary range. Call `Editor.ClearSecondarySelections()` before
+offering a completion or quick fix. To convert existing search results call `Editor.SelectAllMatches()`.
+The limit is 10,000 ranges per view. For larger replacements use `SearchResults.ReplaceAll` after checking `FitsHistory`.
+
+## Optional language services
+
+Reference EditorKit.CSharp to use `EditorKit.CSharp.CSharpLanguage.Create()` with a local reference set,
+or pass a Roslyn compilation and the original syntax tree. F12 selects a definition in this file;
+Shift+F12 cycles through references. Ctrl+Shift+Space requests signature help.
+
+Reference EditorKit.Sql for PostgreSQL or ClickHouse completion and offline diagnostics.
+The host owns metadata discovery and access controls. Replace the language on context changes.
+Use immutable catalog names and types only, never parameter values or credentials.
+
+```csharp
+using EditorKit.Sql;
+
+var products = new SqlTable("products", [new("id", "bigint"), new("title", "text")])
+{
+    Indexes = [new("pk", ["id"], IsUnique: true)]
+};
+var sql = SqlLanguage.Create(new SqlCatalog(SqlDialect.PostgreSql, [products]),
+    new ExplicitColumnsValidator());
+// Assign sql to the attached control's Language property.
+```
+
+Null index metadata is unknown. An empty array means known to have no indexes.
+PostgreSQL index advice is heuristic and does not predict a query plan.
+Add trusted offline rules via ISqlValidator. This package does not execute SQL.
+
+## Optional embeddings
+
+Reference EditorKit.Markdown for top-level fenced blocks or EditorKit.JavaScript for a named JavaScript tag. Supply the child provider explicitly. Neither package includes a SQL engine, a language server or a browser. Interpolations appear as `?` placeholders in the child text. Do not use interpolations with a provider that cannot interpret those placeholders.
+
+```csharp
+var json = EditorKit.Json.JsonLanguage.Create();
+var script = EditorKit.JavaScript.JavaScriptLanguage.Create("config", json);
+var notebook = EditorKit.Markdown.MarkdownLanguage.Create(("json", json), ("javascript", script));
+// Assign notebook to CodeEditor.Language. For a standalone .js file, assign script.
+```
+
+For a custom host, return a `LanguageLayout` from `CompositeLanguage.Create`. Only unambiguous edits inside real text are accepted by the built-in projections. Check `LanguageAnalysis.LanguageAt(offset)` for the active embedded language.

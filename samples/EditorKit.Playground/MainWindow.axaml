@@ -1,0 +1,185 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:editor="using:EditorKit.Avalonia"
+        x:Class="EditorKit.Playground.MainWindow"
+        Title="EditorKit Playground" Width="1290" Height="796" MinWidth="900" MinHeight="540"
+        WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="58,Auto,*,30">
+    <Border Background="{DynamicResource Bar}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="18,0,14,0">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Classes="icon" Text="&#xe205;" FontSize="27" Foreground="{DynamicResource Mint}" />
+          <TextBlock Text="EditorKit" FontWeight="Bold" FontSize="18" />
+          <TextBlock Text="/" FontSize="17" Foreground="{DynamicResource Muted}" />
+          <TextBlock Text="Playground" Foreground="{DynamicResource Soft}" FontSize="15" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
+          <Button x:Name="FixButton" Classes="tool" IsVisible="False" ToolTip.Tip="Quick fix" AutomationProperties.Name="Quick fix"><TextBlock Classes="icon" Text="&#xe35a;" Foreground="{DynamicResource Amber}" /></Button>
+          <Button x:Name="CompleteButton" Classes="tool" IsVisible="False" ToolTip.Tip="Show suggestions" AutomationProperties.Name="Show suggestions"><TextBlock Classes="icon" Text="&#xe1c1;" /></Button>
+          <Button x:Name="OccurrenceButton" Classes="tool" ToolTip.Tip="Select next occurrence" AutomationProperties.Name="Select next occurrence"><TextBlock Classes="icon" Text="&#xe263;" /></Button>
+          <Button x:Name="FindButton" Classes="tool" ToolTip.Tip="Find and replace" AutomationProperties.Name="Find and replace"><TextBlock Classes="icon" Text="&#xe154;" /></Button>
+          <Button x:Name="InlineButton" Classes="tool" IsVisible="False" ToolTip.Tip="Inline diagnostics" AutomationProperties.Name="Inline diagnostics"><TextBlock Classes="icon" Text="&#xe57a;" /></Button>
+          <Button x:Name="WrapButton" Classes="tool" ToolTip.Tip="Wrap lines in active view" AutomationProperties.Name="Wrap lines in active view"><TextBlock Classes="icon" Text="&#xe247;" /></Button>
+          <Button x:Name="NumbersButton" Classes="tool" ToolTip.Tip="Line numbers in active view" AutomationProperties.Name="Line numbers in active view"><TextBlock Classes="icon" Text="&#xe1d0;" /></Button>
+          <Border Classes="sep"/>
+          <Button x:Name="UndoButton" Classes="tool" ToolTip.Tip="Undo" AutomationProperties.Name="Undo"><TextBlock Classes="icon" Text="&#xe2a0;" /></Button>
+          <Button x:Name="RedoButton" Classes="tool" ToolTip.Tip="Redo" AutomationProperties.Name="Redo"><TextBlock Classes="icon" Text="&#xe29f;" /></Button>
+          <Button x:Name="ResetButton" Classes="tool" ToolTip.Tip="Restore original sample" AutomationProperties.Name="Restore original sample"><TextBlock Classes="icon" Text="&#xe14b;" /></Button>
+          <Border Classes="sep"/>
+          <Button x:Name="SidebarButton" Classes="tool" ToolTip.Tip="Toggle sidebar" AutomationProperties.Name="Toggle sidebar"><TextBlock Classes="icon" Text="&#xe12d;" /></Button>
+          <Button x:Name="SplitButton" Classes="tool" ToolTip.Tip="Toggle split view" AutomationProperties.Name="Toggle split view"><TextBlock Classes="icon" Text="&#xe09c;" /></Button>
+          <Border Classes="sep"/>
+          <Button x:Name="ThemeButton" Classes="tool" AutomationProperties.Name="Switch theme" ToolTip.Tip="Switch theme">
+            <TextBlock x:Name="ThemeIcon" Classes="icon" Text="&#xe17b;"/>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" x:Name="FindBar" IsVisible="False" Padding="17,8"
+            Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="*,Auto,Auto,*,Auto,Auto" ColumnSpacing="8">
+        <TextBox x:Name="FindBox" Classes="search" PlaceholderText="Find" AutomationProperties.Name="Find"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+          <Button x:Name="CaseButton" Classes="tool" ToolTip.Tip="Match case" AutomationProperties.Name="Match case"><TextBlock Classes="icon" Text="&#xe3dc;" /></Button>
+          <Button x:Name="WordButton" Classes="tool" ToolTip.Tip="Whole words" AutomationProperties.Name="Whole words"><TextBlock Classes="icon" Text="&#xe3e2;" /></Button>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal">
+          <TextBlock x:Name="MatchCount" Width="118" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource Soft}"/>
+          <Button x:Name="SelectMatchesButton" Classes="tool" ToolTip.Tip="Select all matches" AutomationProperties.Name="Select all matches"><TextBlock Classes="icon" Text="&#xe3e1;" /></Button>
+          <Button x:Name="PreviousButton" Classes="tool" ToolTip.Tip="Previous match" AutomationProperties.Name="Previous match"><TextBlock Classes="icon" Text="&#xe04e;" /></Button>
+          <Button x:Name="NextButton" Classes="tool" ToolTip.Tip="Next match" AutomationProperties.Name="Next match"><TextBlock Classes="icon" Text="&#xe046;" /></Button>
+          <Border Classes="sep"/>
+        </StackPanel>
+        <TextBox Grid.Column="3" x:Name="ReplaceBox" Classes="search" PlaceholderText="Replace" AutomationProperties.Name="Replace"/>
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2">
+          <Button x:Name="ReplaceButton" Classes="tool" ToolTip.Tip="Replace current" AutomationProperties.Name="Replace current"><TextBlock Classes="icon" Text="&#xe3de;" /></Button>
+          <Button x:Name="ReplaceAllButton" Classes="tool" ToolTip.Tip="Replace all" AutomationProperties.Name="Replace all"><TextBlock Classes="icon" Text="&#xe3df;" /></Button>
+          <Border Classes="sep"/>
+        </StackPanel>
+        <Button Grid.Column="5" x:Name="CloseFindButton" Classes="tool" AutomationProperties.Name="Close search" ToolTip.Tip="Close search">
+          <TextBlock Classes="icon" Text="&#xe1b1;"/>
+        </Button>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*">
+      <Border x:Name="Sidebar" Width="190" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,1,0" Padding="10,19,10,14">
+        <Grid RowDefinitions="*,Auto">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+              <TextBlock Classes="section" Text="Samples" />
+              <StackPanel x:Name="Examples" Spacing="2" />
+              <TextBlock Classes="section" Text="Stress tests" Margin="11,23,0,8" />
+              <StackPanel x:Name="Stress" Spacing="2" />
+            </StackPanel>
+          </ScrollViewer>
+          <StackPanel Grid.Row="1" Margin="10,0" Spacing="8">
+            <Border Height="1" Margin="0,4,0,8" Background="{DynamicResource Edge}" />
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,0,4">
+              <TextBlock Classes="icon" Text="&#xe038;" FontSize="15" Foreground="{DynamicResource Mint}" />
+              <TextBlock Text="Inspector" FontWeight="SemiBold"/>
+            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Lines" FontSize="12" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Grid.Column="1" x:Name="LinesCount" FontSize="12"/>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="UTF-16 units" FontSize="12" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Grid.Column="1" x:Name="UnitsCount" FontSize="12"/>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Revision" FontSize="12" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Grid.Column="1" x:Name="Revision" FontSize="12"/>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Cached rows" FontSize="12" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Grid.Column="1" x:Name="CachedRows" FontSize="12"/>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Draw CPU" FontSize="12" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Grid.Column="1" x:Name="DrawTime" FontSize="12"/>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Managed" FontSize="12" Foreground="{DynamicResource Muted}"/>
+              <TextBlock Grid.Column="1" x:Name="HeapSize" FontSize="12"/>
+            </Grid>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Grid x:Name="Panes" Grid.Column="1" ColumnDefinitions="*,4,*">
+        <Grid x:Name="PaneA" Grid.Column="0" RowDefinitions="42,*">
+          <Border BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,0,1" Padding="14,0,8,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <Grid ColumnDefinitions="22,*" ColumnSpacing="10">
+                <Border Background="{DynamicResource MintArea}" CornerRadius="4" Width="22" Height="22">
+                  <TextBlock Text="A" HorizontalAlignment="Center" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Mint}"/>
+                </Border>
+                <TextBlock Grid.Column="1" x:Name="FileA" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+              </Grid>
+              <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button x:Name="TopA" Classes="tiny" ToolTip.Tip="First line" AutomationProperties.Name="First line"><TextBlock Classes="icon" Text="&#xe45f;" /></Button>
+                <Button x:Name="BottomA" Classes="tiny" ToolTip.Tip="Last line" AutomationProperties.Name="Last line"><TextBlock Classes="icon" Text="&#xe459;" /></Button>
+                <Border Classes="sep" />
+                <Button x:Name="DownA" Classes="tiny" ToolTip.Tip="Zoom out" AutomationProperties.Name="Zoom out"><TextBlock Classes="icon" Text="&#xe11f;" /></Button>
+                <Button x:Name="ZoomA" Width="45" FontSize="12" Height="25" ToolTip.Tip="Reset zoom"/>
+                <Button x:Name="UpA" Classes="tiny" ToolTip.Tip="Zoom in" AutomationProperties.Name="Zoom in"><TextBlock Classes="icon" Text="&#xe140;" /></Button>
+              </StackPanel>
+            </Grid>
+          </Border>
+          <editor:CodeEditor x:Name="ViewA" Grid.Row="1" FontSize="15" AutomationProperties.Name="Source view A"/>
+        </Grid>
+        <GridSplitter x:Name="Divider" Grid.Column="1" Background="{DynamicResource Edge}"
+                      ResizeDirection="Columns" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+        <Grid x:Name="PaneB" Grid.Column="2" RowDefinitions="42,*">
+          <Border BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,0,1" Padding="14,0,8,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <Grid ColumnDefinitions="22,*" ColumnSpacing="10">
+                <Border Background="{DynamicResource Edge}" CornerRadius="4" Width="22" Height="22">
+                  <TextBlock Text="B" HorizontalAlignment="Center" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource Violet}"/>
+                </Border>
+                <TextBlock Grid.Column="1" x:Name="FileB" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+              </Grid>
+              <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button x:Name="PinButton" Classes="tiny" ToolTip.Tip="Pin revision" AutomationProperties.Name="Pin revision">
+                  <TextBlock x:Name="PinIcon" Classes="icon" Text="&#xe258;" />
+                </Button>
+                <Button x:Name="TopB" Classes="tiny" ToolTip.Tip="First line" AutomationProperties.Name="First line"><TextBlock Classes="icon" Text="&#xe45f;" /></Button>
+                <Button x:Name="BottomB" Classes="tiny" ToolTip.Tip="Last line" AutomationProperties.Name="Last line"><TextBlock Classes="icon" Text="&#xe459;" /></Button>
+                <Border Classes="sep" />
+                <Button x:Name="DownB" Classes="tiny" ToolTip.Tip="Zoom out" AutomationProperties.Name="Zoom out"><TextBlock Classes="icon" Text="&#xe11f;" /></Button>
+                <Button x:Name="ZoomB" Width="45" FontSize="12" Height="25" ToolTip.Tip="Reset zoom"/>
+                <Button x:Name="UpB" Classes="tiny" ToolTip.Tip="Zoom in" AutomationProperties.Name="Zoom in"><TextBlock Classes="icon" Text="&#xe140;" /></Button>
+              </StackPanel>
+            </Grid>
+          </Border>
+          <editor:CodeEditor x:Name="ViewB" Grid.Row="1" FontSize="13.5" AutomationProperties.Name="Source view B"/>
+        </Grid>
+      </Grid>
+    </Grid>
+
+    <Border Grid.Row="3" Background="{DynamicResource Bar}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0" Padding="19,0">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="9">
+          <TextBlock Classes="icon" Text="&#xe264;" FontSize="14" Foreground="{DynamicResource Mint}"/>
+          <TextBlock x:Name="ActiveView" Foreground="{DynamicResource Mint}" FontWeight="SemiBold" FontSize="12"/>
+          <Border Classes="sep" Height="14" />
+          <TextBlock x:Name="PositionLabel" Foreground="{DynamicResource Soft}" FontSize="12"/>
+          <Button x:Name="IssuesButton" Height="24" Padding="6,0" IsVisible="False" Focusable="False">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock x:Name="IssueIcon" Classes="icon" FontSize="14"/>
+              <TextBlock x:Name="IssueLabel" FontSize="12" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="15">
+          <TextBlock x:Name="HistoryLabel" Foreground="{DynamicResource Muted}" FontSize="12"/>
+          <Border Classes="sep" Height="14"/>
+          <TextBlock x:Name="LineEnding" FontSize="12" Foreground="{DynamicResource Soft}"/>
+          <TextBlock x:Name="Language" FontSize="12" Foreground="{DynamicResource Soft}"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

@@ -1,0 +1,14 @@
+bin/
+obj/
+.idea/
+.vs/
+*.user
+*.suo
+*.DotSettings.user
+.DS_Store
+TestResults/
+artifacts/
+*.nupkg
+*.snupkg
+.env
+.env.*
