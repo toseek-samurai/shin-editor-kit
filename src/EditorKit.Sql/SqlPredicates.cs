@@ -44,6 +44,7 @@ internal static class SqlPredicates
         }
         var context = new SqlValidationContext(snapshot, scope.Catalog, filters.ToImmutable())
         {
+            Sources = rules.Length == 0 ? [] : scope.Sources,
             Wildcards = rules.Length == 0 ? [] : Wildcards(select, parts)
         };
         if (context.Catalog is { Dialect: SqlDialect.PostgreSql, AdviseIndexes: true })

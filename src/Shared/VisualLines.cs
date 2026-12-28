@@ -1,9 +1,26 @@
 using System.Text;
 using EditorKit.Core;
 
-namespace EditorKit.Avalonia;
+namespace EditorKit.Views;
 
-internal readonly record struct VisualLine(int Index, int Line, int Start, int End);
+internal interface ILineMetrics
+{
+    double CellWidth { get; }
+    int[] MeasureWrap(string text, int columns);
+}
+
+internal readonly record struct VisualLine(int Index, int Line, int Start, int End)
+{
+    // Bound shaping work even on a minified line. Use the same slice for drawing and hit testing.
+    public (int Start, int End, double Origin) Window(EditorDocument doc, double offset, double width, double cell)
+    {
+        if (End - Start <= 4096) return (Start, End, 0);
+        int left = (int)(offset / cell);
+        int start = doc.Clamp(new(Line, Math.Max(0, left / 128 * 128 - 128))).Column;
+        int end = doc.Clamp(new(Line, start + 384 + (int)(width / cell)), forward: true).Column;
+        return (start, end, start * cell);
+    }
+}
 
 // A view-local prefix index. ASCII rows use arithmetic, not an array of glyphs
 // or a TextLayout per logical line. Only exceptional breaks require storage.
@@ -79,9 +96,10 @@ internal sealed class VisualLines
         foldsChanged = true;
     }
 
-    public bool Configure(TextSnapshot? source, int capacity, LineLayouts layouts, TextChange? change)
+    public bool Configure(TextSnapshot? source, int capacity, ILineMetrics layouts, TextChange? change,
+        bool metricsChanged = false)
     {
-        bool resize = foldsChanged || columns != capacity || !cell.Equals(layouts.CellWidth);
+        bool resize = metricsChanged || foldsChanged || columns != capacity || !cell.Equals(layouts.CellWidth);
         foldsChanged = false;
         if (!resize && source == snapshot) return false;
         bool incremental = !resize && first is not null && change is not null && change.Before == snapshot &&
@@ -119,7 +137,7 @@ internal sealed class VisualLines
         return !incremental;
     }
 
-    private int CountRows(TextSnapshot source, int line, LineLayouts layouts)
+    private int CountRows(TextSnapshot source, int line, ILineMetrics layouts)
     {
         int length = source.GetLineLength(line);
         measured.Remove(line);

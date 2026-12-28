@@ -1,4 +1,4 @@
-namespace EditorKit.Avalonia;
+namespace EditorKit.Views;
 
 // Single UI-thread owner. At most one active provider call and one replaceable
 // pending request, even when an extension does not cooperate with cancellation.

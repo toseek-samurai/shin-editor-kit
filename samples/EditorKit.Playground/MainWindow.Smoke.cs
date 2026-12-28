@@ -1,4 +1,6 @@
 using Avalonia;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Input;
 using Avalonia.Input.TextInput;
 using Avalonia.Media.Imaging;
@@ -12,7 +14,7 @@ public sealed partial class MainWindow
 {
     internal async Task<int> RunSmokeAsync()
     {
-        var path = Path.Combine("artifacts", "smoke", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff"));
+        var path = Path.Combine("artifacts", "smoke", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture));
         Directory.CreateDirectory(path);
         Console.WriteLine(Path.GetFullPath(path));
         try
@@ -41,7 +43,7 @@ public sealed partial class MainWindow
             var pinned = current.Document.Snapshot;
             TogglePin();
             ViewA.Select(new(1, 0), new(5, 0));
-            ViewA.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Tab });
+            ViewA.RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Key.Tab });
             Check(current.Document.Version == pinned.Version + 1 && current.Document.IsModified,
                 "Block indentation is one revision");
             Check(current.Document.GetLine(1).StartsWith("    export"), "Tab indents a block");
@@ -64,11 +66,12 @@ public sealed partial class MainWindow
             await CheckLanguageAsync(Save);
             await CheckDiagnosticsAsync(Save);
             await CheckServicesAsync(Save);
+            if (cpp.Count > 0) await CheckServerAsync(Save);
             await CheckSelectionsAsync(Save);
 
             ActivateSample(samples[3]);
             Type(ViewA, "draft");
-            ViewA.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Back });
+            ViewA.RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Key.Back });
             Check(current.Document.GetText() == "draf", "Backspace through keyboard routing");
             ViewB.Undo();
             ActivateSample(samples[1]);
@@ -81,25 +84,7 @@ public sealed partial class MainWindow
                 "Redo applies only to the active document");
 
             ActivateSample(samples[2]);
-            var point = new TextPoint(3, 3);
-            ViewA.Select(point, point);
-            var caret = ViewA.CaretRect;
-            Check(ViewA.PointAt(caret.Position) == point, "Cyrillic caret hit testing");
-            var request = new TextInputMethodClientRequestedEventArgs
-            {
-                RoutedEvent = InputElement.TextInputMethodClientRequestedEvent
-            };
-            ViewA.RaiseEvent(request);
-            var client = request.Client ?? throw new InvalidOperationException("IME client missing");
-            client.SetPreeditText("\u65e5\u672c", 0);
-            var startX = client.CursorRectangle.X;
-            client.SetPreeditText("\u65e5\u672c", 1);
-            Check(client.CursorRectangle.X > startX, "IME candidate position follows the composing cursor");
-            Check(current.Document.Version == 0, "Preedit is not a document edit");
-            client.SetPreeditText(null);
-            Type(ViewA, "\u65e5");
-            Check(current.Document.Version == 1, "Composition commit is one edit");
-            ViewA.Undo();
+            CheckInputAndAutomation();
             ViewA.Select(new(0, 0), new(3, 5));
             ToggleTheme();
             Width = 1024;
@@ -127,6 +112,9 @@ public sealed partial class MainWindow
             ActivateSample(samples[5]);
             var last = current.Document.End;
             Check(last.Column == 1_048_576, "1 MiB fixture");
+            var longLineInput = InputClient();
+            Check(!longLineInput.SupportsSurroundingText && longLineInput.SurroundingText.Length == 0,
+                "Minified input does not expose a megabyte to IME");
             ViewA.Select(last, last);
             Type(ViewA, "!");
             await Task.Delay(160);
@@ -135,7 +123,7 @@ public sealed partial class MainWindow
             var otherSize = ViewB.FontSize;
             ViewA.FontSize = 21;
             await Task.Delay(150);
-            Check(ViewB.FontSize == otherSize && ViewA.CaretRect.X > 0 && ViewA.CaretRect.X < ViewA.Bounds.Width,
+            Check(ViewB.FontSize.Equals(otherSize) && ViewA.CaretRect.X > 0 && ViewA.CaretRect.X < ViewA.Bounds.Width,
                 "Independent zoom keeps the long-line caret in view");
             ViewA.FontSize = 15;
             Check(ViewB.Caret == default, "Independent carets");
@@ -253,6 +241,66 @@ public sealed partial class MainWindow
         ViewA.Undo();
     }
 
+    private TextInputMethodClient InputClient()
+    {
+        var request = new TextInputMethodClientRequestedEventArgs { RoutedEvent = TextInputMethodClientRequestedEvent };
+        ViewA.RaiseEvent(request);
+        return request.Client ?? throw new InvalidOperationException("IME client missing");
+    }
+
+    private void CheckInputAndAutomation()
+    {
+        var point = new TextPoint(3, 3);
+        ViewA.Select(point, point);
+        var caret = ViewA.CaretRect;
+        Check(ViewA.PointAt(caret.Position) == point, "Cyrillic caret hit testing");
+        var client = InputClient();
+        var value = ControlAutomationPeer.CreatePeerForElement(ViewA) as IValueProvider
+            ?? throw new InvalidOperationException("Missing Avalonia Value provider");
+        var original = current.Document.GetText();
+        Check(client.SupportsSurroundingText && client.SurroundingText == current.Document.GetLine(point.Line),
+            "Current IME paragraph");
+        client.Selection = new TextSelection(0, 3);
+        Check(ViewA.SelectedText == client.SurroundingText[..3], "IME relative selection");
+        ViewA.Select(point, point);
+        client.SetPreeditText("\u65e5\u672c", 0);
+        value.SetValue("ignored");
+        Check(value.Value == original && current.Document.Version == 0, "Automation cannot see or replace preedit");
+        var startX = client.CursorRectangle.X;
+        client.SetPreeditText("\u65e5\u672c", 1);
+        Check(client.CursorRectangle.X > startX, "IME candidate position follows the composing cursor");
+        double oldSize = ViewA.FontSize;
+        double advance = client.CursorRectangle.X - ViewA.CaretRect.X;
+        ViewA.FontSize = oldSize * 1.5;
+        Check(ViewA.IsComposing && client.CursorRectangle.X - ViewA.CaretRect.X > advance,
+            "IME cursor offset follows font metrics");
+        ViewA.FontSize = oldSize;
+        Press(ViewA, Key.Back);
+        Check(ViewA.IsComposing && ViewA.Caret == point, "IME owns uncommitted keys");
+        Check(current.Document.Version == 0, "Preedit is not a document edit");
+        client.SetPreeditText(null);
+        Type(ViewA, "\u65e5");
+        Check(current.Document.Version == 1, "Composition commit is one edit");
+        ViewA.Undo();
+        int resets = 0;
+        client.ResetRequested += (_, _) => resets++;
+        client.SetPreeditText("tentative");
+        ViewB.Select(default, default);
+        Type(ViewB, " ");
+        Check(!ViewA.IsComposing && resets == 1, "A peer edit cancels tentative input");
+        ViewB.Undo();
+        ViewA.Document = EditorDocument.ReadOnly(current.Document.Snapshot);
+        value.SetValue("ignored");
+        Check(value.IsReadOnly && value.Value == original, "Automation respects a pinned document");
+        client.SetPreeditText("obsolete");
+        Check(!ViewA.IsComposing && client.SurroundingText.Length == 0, "Old client cannot reach a pinned document");
+        ViewA.Document = current.Document;
+        Check(!value.IsReadOnly, "Automation follows the active document");
+        client.Selection = new TextSelection(1, 3);
+        Check(ViewA.Caret == default && ViewA.Selections.Length == 1, "Stale client ignored after reattachment");
+        Console.WriteLine("Avalonia IME: candidate offset, zoom, composition cancellation, automation and pins passed.");
+    }
+
     private async Task FinishSearchAsync()
     {
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
@@ -262,11 +310,11 @@ public sealed partial class MainWindow
     private static void Press(CodeEditor view, Key key, KeyModifiers modifiers = KeyModifiers.None) =>
         view.RaiseEvent(new KeyEventArgs
         {
-            RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers
+            RoutedEvent = KeyDownEvent, Key = key, KeyModifiers = modifiers
         });
 
     private static void Type(CodeEditor view, string text) =>
-        view.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = text });
+        view.RaiseEvent(new TextInputEventArgs { RoutedEvent = TextInputEvent, Text = text });
 
     private static void Check(bool condition, string label)
     {

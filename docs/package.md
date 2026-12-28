@@ -1,10 +1,56 @@
-# EditorKit local preview
+# EditorKit for .NET 10
 
-Use a .NET 10 desktop host with Avalonia 12.1.4 and a theme. Reference EditorKit.Avalonia and, for JSON, EditorKit.Json at the same preview version. Both reference EditorKit.Core transitively. The public interface is experimental.
+An embeddable editor for .NET desktop applications. Share one document between views
+without sharing their selections, scrolling or zoom. This is a preview API.
 
-## First editor
+| Package | What it provides |
+| --- | --- |
+| EditorKit.Core | Snapshots, transactions, editing sessions, search and language contracts, with no UI dependency |
+| EditorKit.Avalonia | Native Avalonia 12 control for macOS, Linux and Windows |
+| EditorKit.Wpf | Native WPF control for Windows, independent of Avalonia |
+| EditorKit.Json | Local schema hints and diagnostics |
+| EditorKit.JavaScript, EditorKit.Markdown | Embedded languages in tagged templates and fenced blocks |
+| EditorKit.CSharp | Local Roslyn services |
+| EditorKit.Sql | PostgreSQL and ClickHouse catalogs, offline validation and host-supplied estimated PostgreSQL plans |
+| EditorKit.Lsp | Opt-in sessions with a trusted external language server |
 
-Create this window on the UI thread after initializing Avalonia. Assign it to your desktop application's main window. Remove the Json import and Language assignment for plain text.
+Use the same version for the controls and optional providers. Each brings in EditorKit.Core
+transitively. Start with just Core for nonvisual use:
+
+```csharp
+using EditorKit.Core;
+
+var document = new EditorDocument("name");
+var before = document.Snapshot;
+document.Replace(new TextPoint(0, 0), document.End, "title");
+var comparison = EditorDocument.ReadOnly(before);
+```
+
+See the [embedding guide](https://github.com/toseek-samurai/shin-editor-kit/blob/main/docs/embedding.md)
+for threading, snapshot ownership and host-supplied providers.
+
+## WPF
+
+Target `net10.0-windows` with `UseWPF` enabled. No Avalonia startup is required.
+Bind an `EditorDocument` and an optional `EditorLanguage` from the data context:
+
+```xml
+<kit:CodeEditor xmlns:kit="clr-namespace:EditorKit.Wpf;assembly=EditorKit.Wpf"
+                Document="{Binding Buffer}" LanguageServices="{Binding Services}"
+                FontSize="15" WrapLines="True" />
+```
+
+WPF uses `LanguageServices`; Avalonia uses `Language`. In a Windows Forms application,
+use ElementHost for WPF or WinFormsAvaloniaControlHost for the Avalonia view.
+The WPF view binds its editing session on Loaded and releases it on Unloaded.
+Set an accessible name. The WPF automation peer implements Value and Text; the Avalonia
+peer implements Value. Both views expose `IsComposing` for host shortcut coordination.
+Tentative IME text does not enter the shared document.
+
+## Avalonia
+
+Create this window on the UI thread after initializing Avalonia 12.1.4 with a theme.
+Assign it to your desktop application's main window. Remove the Json import and Language assignment for plain text.
 
 ```csharp
 using Avalonia.Controls;
@@ -39,7 +85,7 @@ public sealed class EditorWindow : Window
 }
 ```
 
-## Host contract
+## Avalonia host contract
 
 - Wait for attachment before assigning search highlights or selecting text. Share the document between views or use `EditorDocument.ReadOnly(Source.Snapshot)` for a pinned revision.
 - Keep writes on the UI thread. Capture immutable snapshots for background work. Validate request, context, view and snapshot before displaying results. The host handles storage, encoding, permissions and persistence.
@@ -81,6 +127,14 @@ var sql = SqlLanguage.Create(new SqlCatalog(SqlDialect.PostgreSql, [products]),
 Null index metadata is unknown. An empty array means known to have no indexes.
 PostgreSQL index advice is heuristic and does not predict a query plan.
 Add trusted offline rules via ISqlValidator. This package does not execute SQL.
+
+Pass `PostgresPlan.Parse(snapshot, catalog, estimatedJson)` as an additional validator to
+`SqlLanguage.Create`. Supply only a PostgreSQL estimated JSON plan obtained by your application,
+and check the snapshot and catalog identities again before display. No database client is included.
+
+For an external server, reference EditorKit.Lsp and opt in with `LspSession.StartAsync` or
+`LspSession.ConnectAsync`. Consult the [LSP host contract](https://github.com/toseek-samurai/shin-editor-kit/blob/main/docs/lsp.md)
+before sharing any text. Server binaries, file access and applying proposed edits belong to the host.
 
 ## Optional embeddings
 

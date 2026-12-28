@@ -61,6 +61,8 @@ public sealed partial class MainWindow
         };
         ViewA.RaiseEvent(request);
         var client = request.Client ?? throw new InvalidOperationException("Missing IME client");
+        Check(!client.SupportsSurroundingText && client.SurroundingText.Length == 0,
+            "Multiple ranges have no single IME paragraph");
         var revision = doc.Version;
         client.SetPreeditText("\u65e5");
         Check(doc.Version == revision, "Multi-caret composition is tentative");

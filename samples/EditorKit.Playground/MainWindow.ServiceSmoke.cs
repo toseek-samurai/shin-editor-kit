@@ -54,11 +54,18 @@ public sealed partial class MainWindow
             "Host validator and index advice");
         await Task.Delay(80);
         save("postgres-catalog");
+        TogglePlan();
+        await Until(() => ViewA.Analysis?.Diagnostics.Any(d => d.Code == "PG_FILTERED_SEQ_SCAN") == true,
+            "Estimated plan marks a relation");
+        Check(InspectionRows.Children.Count == 6 && Inspection.IsVisible, "Show plan rows");
+        await Task.Delay(100);
+        save("postgres-plan");
         doc = current.Document;
         original = doc.GetText();
         int title = original.IndexOf("title", StringComparison.Ordinal);
         ViewA.Select(doc.Snapshot.GetPoint(title - 1), doc.Snapshot.GetPoint(title + 5));
         Type(ViewA, ".");
+        Check(!Inspection.IsVisible && !planVisible, "An edit invalidates the plan immediately");
         await Until(() => ViewA.IsCompletionOpen, "Typed PostgreSQL columns");
         Press(ViewA, Key.Down);
         await Task.Delay(80);

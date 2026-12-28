@@ -11,10 +11,12 @@ dotnet pack EditorKit.slnx -c Release
 Add the absolute path of `artifacts/packages` as a **local** NuGet source alongside the existing Avalonia source in a separate application. For a throwaway Avalonia 12.1.4 desktop consumer, add this reference to its project:
 
 ```xml
-<PackageReference Include="EditorKit.Avalonia" Version="0.1.0-preview.8" />
+<PackageReference Include="EditorKit.Avalonia" Version="0.1.0-preview.12" />
 ```
 
 Restore using a fresh packages directory when re-testing the same local version. EditorKit.Core is transitive. Do not add project references or copy DLLs into the consumer. No global NuGet configuration changes are required. The package readme contains a minimal example. These are development packages, not a public release.
+
+For an automated install from an isolated feed, use the [package checks](packaging.md).
 
 ## What belongs where
 
@@ -35,7 +37,7 @@ Restore using a fresh packages directory when re-testing the same local version.
 
 Enter in Find advances, Shift+Enter goes back, Enter in Replace replaces the selected hit and advances, and Escape closes the bar. Enter in code preserves leading indentation. Hold Shift to extend a selection during movement.
 
-Each control has separate `WrapLines`, `ShowLineNumbers` and `TabSize` properties. `TabSize` controls inserted spaces, not the shaping of existing tab characters. The [visual index](../src/EditorKit.Avalonia/VisualLines.cs) maps each logical line to screen rows. Continuations have no repeated line numbers. Home, End, arrows, page movement, pointing and scrolling use the same mapping. The document and undo log never contain soft breaks.
+Each control has separate `WrapLines`, `ShowLineNumbers` and `TabSize` properties. `TabSize` controls inserted spaces, not the shaping of existing tab characters. The [visual index](../src/Shared/VisualLines.cs) maps each logical line to screen rows. Continuations have no repeated line numbers. Home, End, arrows, page movement, pointing and scrolling use the same mapping. The document and undo log never contain soft breaks.
 
 Ordinary ASCII rows prefer spaces, with a fixed column fallback for unbroken text. Very long ASCII lines use column arithmetic; only on-screen rows are shaped. Tabs and non-ASCII text use the platform formatter to determine breaks. Reflow still has a cost: changing the width of a large wrapped document can rebuild its row index. Highly repetitive queries retain many offsets, and bulk replacement runs on the writer. The no-wrap minified path still estimates the width of off-screen mixed-width text.
 
@@ -79,4 +81,4 @@ A desktop window manager may intercept Alt+mouse or Ctrl+Alt+arrow combinations.
 
 The Release suite includes literal matches across chunks, word boundaries, Unicode, cancellation, stale edits, read-only snapshots, undo limits and editing commands. The desktop smoke exercises both panes, pinning, case-independent search, replacing one or all matches, switching panes during a search, continuation navigation, IME cursor offsets, 100,000 logical lines and a 1 MiB single line. It saves synthetic frames under `artifacts/smoke`.
 
-The Avalonia smoke ran on macOS arm64, Windows x64 and Ubuntu x64 through WSLg. The separate WPF probe still checks the shared model and painting, not Avalonia feature parity. An isolated consumer restored from the local packages, selected a match, replaced it and undid the change on macOS and Windows. Windows and Linux binaries were cross-built on macOS. Synthetic IME events do not certify real keyboard layouts, accessibility software or native candidate windows. The next layer is the language SDK, not code execution.
+The Avalonia smoke ran on macOS arm64, Windows x64 and Ubuntu x64 through WSLg. See the [Windows adapter](stage-6.md) for current WPF coverage. An isolated consumer restored from the local packages, selected a match, replaced it and undid the change on macOS and Windows. Windows and Linux binaries were cross-built on macOS. Synthetic IME events do not certify real keyboard layouts, accessibility software or native candidate windows. The next layer is the language SDK, not code execution.

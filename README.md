@@ -54,6 +54,14 @@ and Ctrl+Shift+Space inside a call to inspect its parameters. **products.pg.sql*
 use separate PostgreSQL and ClickHouse catalogs. No database is required. See the
 [language services guide](docs/stage-5.md) for host-supplied compilations, schemas, indexes and validators.
 
+Use **Plan** in the original PostgreSQL sample to compare catalog hints with a
+[sample query plan](docs/stage-5.md#postgresql-query-plans). An edit closes the plan.
+
+The [optional LSP adapter](docs/lsp.md) connects to a trusted local language server.
+Try C++ with an installed clangd: pass `-- --clangd /absolute/path/to/clangd` to the playground command.
+Use F12 to navigate from **order.cpp** to **pricing.hpp**, or F2 to preview a rename.
+The default launch does not start a server.
+
 ![ClickHouse column completion from an offline catalog](docs/clickhouse-columns.png)
 
 ## Embed the prototype
@@ -78,6 +86,19 @@ Bind a second control to the same instance for another live view, or give it `Ed
 
 ## Verify
 
+The [CI workflow](.github/workflows/ci.yml) builds one set of preview packages and
+checks those same bytes on Ubuntu, macOS and Windows. To reproduce the
+[package and consumer checks](docs/packaging.md) locally from a Git checkout:
+
+```sh
+dotnet run --project eng/Packages -c Release -- pack
+dotnet run --project eng/Packages -c Release -- verify
+```
+
+Use an empty `artifacts/candidate/` (or pass a new directory to both commands).
+The verification runs native windows and needs a display. Neither command publishes.
+For ordinary development against project references:
+
 ```sh
 dotnet build EditorKit.slnx -c Release
 dotnet test --solution EditorKit.slnx -c Release --no-build
@@ -87,16 +108,29 @@ dotnet run --project benchmarks/EditorKit.Comparison -c Release --no-build
 
 The native smoke opens a window, exercises the synthetic samples, saves only its own rendered views under `artifacts/smoke/`, then exits. It requires an active desktop. The comparison measures buffered edits, not GUI performance. Add `-- --language` to the benchmark command for the JSON probe.
 
-The separate [WPF probe](samples/EditorKit.WpfProbe) shares the editing core and has no Avalonia dependency. On Windows:
+For a [timed desktop workload](docs/performance.md#desktop-endurance), use
+`dotnet run --project samples/EditorKit.Playground -c Release -- --soak-seconds 600`.
+See [input and accessibility](docs/stage-6.md#input-and-accessibility) for the IME, scaling and Windows UI Automation checks.
+
+For [native WPF and WinForms embedding](docs/stage-6.md), open `EditorKit.Windows.slnx`. The WPF package has no Avalonia dependency. The WinForms sample shares a document across both toolkits. On Windows:
 
 ```powershell
+dotnet build EditorKit.Windows.slnx -c Release
 dotnet run --project samples/EditorKit.WpfProbe -c Release
 dotnet run --project samples/EditorKit.WpfProbe -c Release -- --smoke
+dotnet run --project samples/EditorKit.WinForms -c Release -- --smoke
 ```
 
 ## Project status
 
-Stage 5 introduces [local C# and SQL services](docs/stage-5.md). Stage 4 adds [inline diagnostics](docs/stage-4.md#inline-diagnostics), [multiple selections](docs/stage-2.md#multiple-selections) and [embedded languages](docs/stage-4.md) on top of the [language SDK](docs/stage-3.md), [persistent document](docs/stage-1.md) and [embeddable control](docs/stage-2.md). The control is custom-drawn, not a wrapper around a browser, TextBox or AvaloniaEdit. The latter is referenced **only** by the comparison project. See the [native host experiments](docs/stage-0.md) for the initial platform checks. There is no stable public API or public package.
+The current focus is [cross-platform package verification](docs/packaging.md).
+The control is custom-drawn, not a wrapper around a browser, TextBox or AvaloniaEdit.
+The latter is referenced **only** by the comparison project. There is no stable public API or public package.
+
+Start with the [document model](docs/stage-1.md) and [embeddable control](docs/stage-2.md).
+Explore [language services](docs/stage-5.md), [LSP sessions](docs/lsp.md) and
+[Windows hosts](docs/stage-6.md). The [initial host experiments](docs/stage-0.md)
+record the prototype baselines.
 
 ## License
 

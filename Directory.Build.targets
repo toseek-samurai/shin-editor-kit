@@ -5,6 +5,7 @@
           Condition="'$(SourceRevisionId.Length)' == '64'">
     <PropertyGroup>
       <EnableSourceLink>false</EnableSourceLink>
+      <EmbedAllSources Condition="'$(IsPackable)' == 'true' and '$(IncludeSymbols)' == 'true'">true</EmbedAllSources>
     </PropertyGroup>
   </Target>
 </Project>

@@ -8,11 +8,11 @@ using EditorKit.CSharp;
 namespace EditorKit.Playground;
 
 internal sealed class Sample(string name, string language, string icon, string color, int secondLine,
-    Func<string> create, EditorLanguage? services = null, bool stress = false)
+    Func<string> create, EditorLanguage? services = null, bool stress = false, EditorDocument? source = null)
 {
     public EditorLanguage? Services => services;
     public bool IsStress => stress;
-    private EditorDocument? document;
+    private EditorDocument? document = source;
     public string Name => name;
     public string Language => language;
     public string Icon => icon;

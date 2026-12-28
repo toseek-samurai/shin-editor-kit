@@ -26,13 +26,11 @@ public sealed partial class MainWindow : Window
         active = ViewA;
         current = samples[0];
         PaneA.MinWidth = PaneB.MinWidth = 310;
-        foreach (var sample in samples)
-        {
-            var button = SampleButton(sample);
-            files[sample] = button;
-            (sample.IsStress ? Stress : Examples).Children.Add(button);
-        }
+        foreach (var sample in samples) AddSample(sample);
         ConfigureFindBar();
+        ConfigureRename();
+        PlanButton.Click += (_, _) => TogglePlan();
+        CloseInspection.Click += (_, _) => { DismissInspection(); active.Focus(); };
         OccurrenceButton.Click += async (_, _) =>
         {
             active.Focus();
@@ -88,7 +86,7 @@ public sealed partial class MainWindow : Window
         Opened += (_, _) => ActivateSample(current);
     }
 
-    private Button SampleButton(Sample sample)
+    private void AddSample(Sample sample)
     {
         var icon = new TextBlock { Text = sample.Icon, Width = 19, Classes = { "icon" } };
         icon.Bind(TextBlock.ForegroundProperty, icon.GetResourceObservable(sample.Color));
@@ -103,7 +101,8 @@ public sealed partial class MainWindow : Window
         };
         AutomationProperties.SetName(button, sample.Name);
         button.Click += (_, _) => ActivateSample(sample);
-        return button;
+        files.Add(sample, button);
+        (sample.IsStress ? Stress : Examples).Children.Add(button);
     }
 
     private void BindPane(CodeEditor view, Button up, Button down, Button zoom, Button top, Button bottom)
@@ -130,6 +129,7 @@ public sealed partial class MainWindow : Window
         view.GotFocus += (_, _) => { active = view; UpdateChrome(); };
         view.SelectionChanged += (_, _) => { if (active == view) UpdateChrome(); };
         view.AnalysisChanged += (_, _) => { if (active == view) RefreshIssues(); };
+        view.NavigationRequested += NavigateToSample;
     }
 
     private bool IsPinned => ViewB.Document?.IsReadOnly == true;
@@ -193,6 +193,7 @@ public sealed partial class MainWindow : Window
 
     private void ActivateSample(Sample sample)
     {
+        DismissInspection();
         files[current].Classes.Remove("current");
         current = sample;
         files[current].Classes.Add("current");
@@ -220,6 +221,10 @@ public sealed partial class MainWindow : Window
     private void UpdateChrome()
     {
         var doc = active.Document ?? current.Document;
+        PlanButton.IsVisible = current.Name == "products.pg.sql";
+        PlanButton.IsEnabled = !current.Document.IsModified;
+        RenameButton.IsVisible = active.Language?.Rename is not null;
+        RenameButton.IsEnabled = !doc.IsReadOnly && active.Selections.Length == 1;
         FileA.Text = current.Document.IsModified ? current.Name + " *" : current.Name;
         FileB.Text = IsPinned ? $"Pinned · r{ViewB.Document!.Version}" : FileA.Text;
         var caret = active.Caret;
@@ -248,7 +253,7 @@ public sealed partial class MainWindow : Window
         CompleteButton.IsVisible = active.Language?.Completion is not null;
         CompleteButton.IsEnabled = !active.IsReadOnly && active.Selections.Length == 1;
         FixButton.IsVisible = active.QuickFixAtCaret is not null;
-        IssuesButton.IsVisible = active.Language?.Analyzer is not null;
+        IssuesButton.IsVisible = active.Language?.Analyzer is not null && active.Analysis?.HasDiagnosticReport != false;
         InlineButton.IsVisible = IssuesButton.IsVisible;
         InlineButton.Classes.Set("current", active.ShowInlineDiagnostics);
         if (!IssuesButton.IsVisible) return;

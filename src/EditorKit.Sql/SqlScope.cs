@@ -12,12 +12,14 @@ internal sealed class SqlScope(Schema schema, List<Part> words) : ICompletionPro
     private readonly Dictionary<string, SqlTable?> aliases = new(StringComparer.Ordinal);
     private readonly HashSet<int> declarations = [];
     private readonly HashSet<int> relationStarts = [];
+    private readonly List<SqlSource> sources = [];
     private bool incompleteScope;
 
     public SqlCatalog Catalog => schema.Catalog;
     public IReadOnlyList<Part> Parts => words;
     public bool IsSimple { get; private set; }
     public bool CanValidate => IsSimple && !incompleteScope && aliases.Count > 0;
+    public ImmutableArray<SqlSource> Sources => CanValidate ? [.. sources] : [];
 
     public void Bind(TextSnapshot snapshot, List<SyntaxToken> colors, List<Diagnostic> problems, CancellationToken token)
     {
@@ -93,6 +95,7 @@ internal sealed class SqlScope(Schema schema, List<Part> words) : ICompletionPro
             }
             declarations.Add(next);
             var name = words[next].Name!;
+            var range = words[next].Span;
             var table = schema.Table(ns, name, out bool ambiguous);
             if (table is null)
             {
@@ -108,6 +111,7 @@ internal sealed class SqlScope(Schema schema, List<Part> words) : ICompletionPro
                 aliases[alias] = null;
                 incompleteScope = true;
             }
+            else if (table is not null) sources.Add(new(table, alias, range));
         }
     }
 

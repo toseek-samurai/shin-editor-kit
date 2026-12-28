@@ -156,32 +156,41 @@ public sealed partial class EditorSession : IDisposable
     public void MoveWord(bool right, bool extend = false)
     {
         var moved = new EditorSelection[Selections.Length];
-        string? text = null;
-        int line = -1;
         for (int i = 0; i < moved.Length; i++)
         {
             var range = Selections[i];
-            if (line != range.Caret.Line) text = Document.GetLine(line = range.Caret.Line);
-            moved[i] = range.MoveTo(WordBoundary(range.Caret, right, text!), extend);
+            moved[i] = range.MoveTo(WordBoundary(range.Caret, right), extend);
         }
         Set(moved, PrimaryIndex);
     }
 
-    private TextPoint WordBoundary(TextPoint point, bool right, string text)
+    private TextPoint WordBoundary(TextPoint point, bool right)
     {
         var (line, column) = point;
-        if (right && column == text.Length || !right && column == 0) return Adjacent(point, right);
-        if (right)
+        var snapshot = Document.Snapshot;
+        var (offset, width) = snapshot.Root.Line(line);
+        if (right && column == width || !right && column == 0) return Adjacent(point, right);
+        int end = ScanWord(snapshot.Root, offset, width, column, right, skipSeparators: true);
+        return snapshot.Clamp(new(line, end), forward: right);
+    }
+
+    // A single word lookup must not flatten a minified line. Keep the current
+    // phase across leaf and buffer boundaries, including a long separator run.
+    private static int ScanWord(TextTree root, int offset, int width, int column, bool right, bool skipSeparators)
+    {
+        Span<char> buffer = stackalloc char[256];
+        while (right ? column < width : column > 0)
         {
-            while (column < text.Length && !IsWord(text[column])) column++;
-            while (column < text.Length && IsWord(text[column])) column++;
+            int count = Math.Min(buffer.Length, right ? width - column : column);
+            root.CopyTo(offset + (right ? column : column - count), buffer[..count]);
+            for (int i = 0; i < count; i++)
+            {
+                if (IsWord(buffer[right ? i : count - 1 - i])) skipSeparators = false;
+                else if (!skipSeparators) return column;
+                column += right ? 1 : -1;
+            }
         }
-        else
-        {
-            while (column > 0 && !IsWord(text[column - 1])) column--;
-            while (column > 0 && IsWord(text[column - 1])) column--;
-        }
-        return Document.Clamp(new(line, column), forward: right);
+        return column;
     }
 
     /// <summary>Select the word or text element at a logical point as a single selection.</summary>
@@ -194,16 +203,16 @@ public sealed partial class EditorSession : IDisposable
     /// <summary>Get a clamped word or grapheme without changing any selections.</summary>
     public EditorSelection WordAt(TextPoint point)
     {
-        point = Document.Clamp(point);
-        var text = Document.GetLine(point.Line);
-        var start = Document.Clamp(new(point.Line, Math.Min(point.Column, Math.Max(0, text.Length - 1)))).Column;
-        var end = Math.Min(start + 1, text.Length);
-        if (start < text.Length && IsWord(text[start]))
-        {
-            while (start > 0 && IsWord(text[start - 1])) start--;
-            while (end < text.Length && IsWord(text[end])) end++;
-        }
-        return new(new(point.Line, start), Document.Clamp(new(point.Line, end), forward: true));
+        var snapshot = Document.Snapshot;
+        point = snapshot.Clamp(point);
+        var (offset, width) = snapshot.Root.Line(point.Line);
+        if (width == 0) return new(point);
+        if (point.Column == width) point = snapshot.Clamp(point with { Column = width - 1 });
+        int start = point.Column;
+        int end = ScanWord(snapshot.Root, offset, width, start, right: true, skipSeparators: false);
+        if (start == end) end++;
+        else start = ScanWord(snapshot.Root, offset, width, start, right: false, skipSeparators: false);
+        return new(snapshot.Clamp(new(point.Line, start)), snapshot.Clamp(new(point.Line, end), forward: true));
     }
 
     private static bool IsWord(char c) => char.IsLetterOrDigit(c) || c == '_' ||

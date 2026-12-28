@@ -1,0 +1,134 @@
+using System.IO.Compression;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using System.Security.Cryptography;
+using System.Xml.Linq;
+
+namespace EditorKit.Packaging;
+
+internal sealed class PackageSet(string directory, string version, string? revision)
+{
+    // Portable PDB Embedded Source record, ECMA-335 extension used by Roslyn.
+    private static readonly Guid EmbeddedSource = new("0E8A571B-6926-466E-B4AD-8AB04611F5FE");
+
+    // Public distribution boundary. New dependencies and new packages need an explicit review.
+    private static readonly Dictionary<string, string[]> Dependencies = new()
+    {
+        ["EditorKit.Core"] = [],
+        ["EditorKit.Json"] = ["EditorKit.Core"],
+        ["EditorKit.Avalonia"] = ["EditorKit.Core", "Avalonia"],
+        ["EditorKit.Wpf"] = ["EditorKit.Core"],
+        ["EditorKit.CSharp"] = ["EditorKit.Core", "Microsoft.CodeAnalysis.CSharp"],
+        ["EditorKit.JavaScript"] = ["EditorKit.Core", "Acornima"],
+        ["EditorKit.Markdown"] = ["EditorKit.Core", "Markdig"],
+        ["EditorKit.Lsp"] = ["EditorKit.Core", "StreamJsonRpc"],
+        ["EditorKit.Sql"] = ["EditorKit.Core", "SqlParserCS"]
+    };
+
+    public string Feed => directory;
+    public string Version => version;
+    public IEnumerable<string> Ids => Dependencies.Keys;
+    public string Archive(string id) => Path.Combine(directory, $"{id}.{version}.nupkg");
+
+    public void Inspect(bool writeChecksums)
+    {
+        var files = Ids.SelectMany(id => new[] { Archive(id), Path.ChangeExtension(Archive(id), ".snupkg") })
+            .Order(StringComparer.Ordinal).ToArray();
+        var manifest = Path.Combine(directory, "SHA256SUMS");
+        string[] expected = writeChecksums ? files : [.. files, manifest];
+        var actual = Directory.EnumerateFileSystemEntries(directory).ToHashSet(StringComparer.Ordinal);
+        actual.SymmetricExceptWith(expected);
+        if (actual.Count != 0)
+            throw new InvalidDataException($"Missing or unexpected candidate files: {string.Join(", ", actual)}");
+
+        foreach (var (id, dependencies) in Dependencies) InspectPair(id, dependencies);
+        var hashes = files.Select(path =>
+        {
+            using var file = File.OpenRead(path);
+            return $"{Convert.ToHexStringLower(SHA256.HashData(file))}  {Path.GetFileName(path)}";
+        });
+        if (writeChecksums) File.WriteAllText(manifest, string.Join('\n', hashes) + "\n");
+        else if (!File.ReadLines(manifest).SequenceEqual(hashes))
+            throw new InvalidDataException("Candidate bytes do not match SHA256SUMS.");
+        Console.WriteLine($"Verified {Dependencies.Count} package/symbol pairs, version {version} in {directory}");
+    }
+
+    private void InspectPair(string id, string[] dependencies)
+    {
+        const string repository = "https://github.com/toseek-samurai/shin-editor-kit";
+        var tfm = id == "EditorKit.Wpf" ? "net10.0-windows7.0" : "net10.0";
+        var stem = $"lib/{tfm}/{id}";
+        using var package = ZipFile.OpenRead(Archive(id));
+        using var symbols = ZipFile.OpenRead(Path.ChangeExtension(Archive(id), ".snupkg"));
+        var metadata = CheckFiles(package, id, version, ["README.md", stem + ".dll", stem + ".xml"]);
+        CheckFiles(symbols, id, version, [stem + ".pdb"]);
+        var ns = metadata.Name.Namespace;
+        var source = metadata.Element(ns + "repository");
+        var commit = (string?)source?.Attribute("commit");
+        if (metadata.Element(ns + "license")?.Value != "Apache-2.0" ||
+            metadata.Element(ns + "authors")?.Value != "EditorKit contributors" ||
+            string.IsNullOrWhiteSpace(metadata.Element(ns + "description")?.Value) ||
+            string.IsNullOrWhiteSpace(metadata.Element(ns + "tags")?.Value) ||
+            metadata.Element(ns + "readme")?.Value != "README.md" ||
+            metadata.Element(ns + "projectUrl")?.Value != repository ||
+            (string?)source?.Attribute("url") != repository ||
+            commit?.Length is not (40 or 64) || !commit.All(char.IsAsciiHexDigit) ||
+            (revision is not null && commit != revision))
+            throw new InvalidDataException($"{id}: incorrect package metadata or repository revision ({commit}).");
+
+        var group = metadata.Element(ns + "dependencies")!.Elements(ns + "group").Single();
+        var declared = group.Elements(ns + "dependency").ToArray();
+        if ((string?)group.Attribute("targetFramework") != tfm ||
+            !declared.Select(d => (string?)d.Attribute("id")).Order(StringComparer.Ordinal)
+                .SequenceEqual(dependencies.Order(StringComparer.Ordinal)) ||
+            declared.Any(d => (string?)d.Attribute("id") == "EditorKit.Core" && (string?)d.Attribute("version") != version))
+            throw new InvalidDataException($"{id}: unexpected framework or dependency graph.");
+
+        CheckSymbols(package, symbols, stem, commit.Length == 64);
+    }
+
+    private static void CheckSymbols(ZipArchive package, ZipArchive symbols, string stem, bool requireSources)
+    {
+        using var dll = ReadEntry(package, stem + ".dll");
+        using var pe = new PEReader(dll);
+        var entry = pe.ReadDebugDirectory().Single(e => e.Type == DebugDirectoryEntryType.CodeView);
+        var codeView = pe.ReadCodeViewDebugDirectoryData(entry);
+        using var pdb = ReadEntry(symbols, stem + ".pdb");
+        using var provider = MetadataReaderProvider.FromPortablePdbStream(pdb);
+        var reader = provider.GetMetadataReader();
+        var pdbId = new BlobContentId(reader.DebugMetadataHeader!.Id);
+        if (pdbId.Guid != codeView.Guid || pdbId.Stamp != entry.Stamp || reader.Documents.Count == 0)
+            throw new InvalidDataException($"{stem}: debug symbols do not match the assembly.");
+        var paths = reader.Documents.Select(d => reader.GetString(reader.GetDocument(d).Name));
+        if (paths.Append(codeView.Path).Any(path => !path.Replace('\\', '/').StartsWith("/_/", StringComparison.Ordinal)))
+            throw new InvalidDataException($"{stem}: debug information contains an unmapped source or build path.");
+        if (requireSources && reader.Documents.Any(d => !reader.GetCustomDebugInformation(d)
+                .Any(h => reader.GetGuid(reader.GetCustomDebugInformation(h).Kind) == EmbeddedSource)))
+            throw new InvalidDataException($"{stem}: missing embedded source for a SHA-256 checkout.");
+    }
+
+    private static MemoryStream ReadEntry(ZipArchive archive, string name)
+    {
+        using var stream = archive.GetEntry(name)!.Open();
+        var data = new MemoryStream();
+        stream.CopyTo(data);
+        data.Position = 0;
+        return data;
+    }
+
+    private static XElement CheckFiles(ZipArchive archive, string id, string version, string[] payload)
+    {
+        var contents = archive.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal);
+        string[] expected = [.. payload, "_rels/.rels", "[Content_Types].xml", id + ".nuspec",
+            "package/services/metadata/core-properties/nuget.psmdcp"];
+        if (!contents.SequenceEqual(expected.Order(StringComparer.Ordinal)) ||
+            archive.Entries.Any(e => e.Length == 0))
+            throw new InvalidDataException($"{id}: missing, empty or unexpected package contents.");
+        using var spec = archive.GetEntry(id + ".nuspec")!.Open();
+        var metadata = XElement.Load(spec).Elements().Single();
+        var ns = metadata.Name.Namespace;
+        if (metadata.Element(ns + "id")?.Value != id || metadata.Element(ns + "version")?.Value != version)
+            throw new InvalidDataException($"{id}: invalid package identity.");
+        return metadata;
+    }
+}

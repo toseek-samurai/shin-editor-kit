@@ -1,0 +1,133 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Xml.Linq;
+
+namespace EditorKit.Packaging;
+
+internal static class Consumers
+{
+    public static void Check(PackageSet packages)
+    {
+        var temp = Directory.CreateTempSubdirectory("EditorKit-hosts-");
+        try
+        {
+            var root = temp.FullName;
+            var config = Configure(root, packages);
+            Run("tests/EditorKit.Tests", root, config, packages);
+            Run("samples/EditorKit.Playground", root, config, packages);
+            if (OperatingSystem.IsWindows())
+            {
+                CopySources("samples/Shared", Path.Combine(root, "Shared"));
+                Run("samples/EditorKit.WpfProbe", root, config, packages);
+                Run("samples/EditorKit.WinForms", root, config, packages);
+            }
+        }
+        finally { temp.Delete(recursive: true); }
+    }
+
+    private static string Configure(string root, PackageSet packages)
+    {
+        File.Copy("global.json", Path.Combine(root, "global.json"));
+        var versions = XElement.Load("Directory.Packages.props");
+        versions.Add(new XElement("ItemGroup", packages.Ids.Select(id =>
+            new XElement("PackageVersion", new XAttribute("Include", id), new XAttribute("Version", $"[{packages.Version}]")))));
+        versions.Save(Path.Combine(root, "Directory.Packages.props"));
+
+        // Do not inherit repository build targets, user feeds or previously installed previews.
+        var config = Path.Combine(root, "NuGet.Config");
+        var settings = XElement.Parse("""
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="candidate" />
+                <add key="dependencies" value="https://api.nuget.org/v3/index.json" />
+              </packageSources>
+              <packageSourceMapping>
+                <packageSource key="candidate"><package pattern="EditorKit.*" /></packageSource>
+                <packageSource key="dependencies"><package pattern="*" /></packageSource>
+              </packageSourceMapping>
+            </configuration>
+            """);
+        settings.Element("packageSources")!.Elements("add").First().SetAttributeValue("value", packages.Feed);
+        settings.Save(config);
+        return config;
+    }
+
+    private static void Run(string source, string root, string config, PackageSet packages)
+    {
+        var name = Path.GetFileName(source);
+        var host = Path.Combine(root, name);
+        Console.WriteLine($"Testing {name} from NuGet packages");
+        CopySources(source, host);
+        var project = XElement.Load(Path.Combine(source, name + ".csproj"));
+        project.AddFirst(XElement.Parse("""
+            <PropertyGroup>
+              <TargetFramework>net10.0</TargetFramework>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <Nullable>enable</Nullable>
+              <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+              <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+            </PropertyGroup>
+            """));
+        var expected = new HashSet<string> { "EditorKit.Core" };
+        foreach (var reference in project.Descendants("ProjectReference").ToList())
+        {
+            var id = Path.GetFileNameWithoutExtension(reference.Attribute("Include")!.Value);
+            if (id == "EditorKit.Orbit")
+            {
+                // Orbit is host code, not a distributable library.
+                CopySources("samples/EditorKit.Orbit", host);
+                reference.Remove();
+                continue;
+            }
+            expected.Add(id);
+            reference.ReplaceWith(new XElement("PackageReference", new XAttribute("Include", id)));
+        }
+        var path = Path.Combine(host, name + ".csproj");
+        project.Save(path);
+        Dotnet.Run("build", path, "-c", "Release", "--disable-build-servers", "-nr:false",
+            $"-p:RestoreConfigFile={config}", $"-p:RestorePackagesPath={Path.Combine(root, "packages")}");
+        CheckAssets(Path.Combine(host, "obj", "project.assets.json"), expected, packages);
+        if (name == "EditorKit.Tests")
+            Dotnet.Run("test", "--project", path, "-c", "Release", "--no-build", "--no-restore");
+        else
+        {
+            var framework = project.Descendants("TargetFramework").Last().Value;
+            Dotnet.Run(Path.Combine(host, "bin", "Release", framework, name + ".dll"), "--smoke");
+        }
+    }
+
+    private static void CopySources(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.EnumerateFiles(from))
+            if (Path.GetExtension(file) is ".cs" or ".axaml")
+                File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        var assets = Path.Combine(from, "Assets");
+        if (!Directory.Exists(assets)) return;
+        foreach (var file in Directory.EnumerateFiles(assets, "*", SearchOption.AllDirectories))
+        {
+            var path = Path.Combine(to, Path.GetRelativePath(from, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.Copy(file, path);
+        }
+    }
+
+    private static void CheckAssets(string path, HashSet<string> expected, PackageSet packages)
+    {
+        using var assets = JsonDocument.Parse(File.ReadAllBytes(path));
+        foreach (var library in assets.RootElement.GetProperty("libraries").EnumerateObject())
+        {
+            if (library.Value.GetProperty("type").GetString() != "package")
+                throw new InvalidDataException($"{library.Name} was not installed as a package.");
+            if (!library.Name.StartsWith("EditorKit.", StringComparison.OrdinalIgnoreCase)) continue;
+            var id = library.Name.Split('/')[0];
+            if (!expected.Remove(id) || library.Name != $"{id}/{packages.Version}")
+                throw new InvalidDataException($"Unexpected EditorKit dependency: {library.Name}.");
+            using var archive = File.OpenRead(packages.Archive(id));
+            if (library.Value.GetProperty("sha512").GetString() != Convert.ToBase64String(SHA512.HashData(archive)))
+                throw new InvalidDataException($"Installed {id} is not the candidate build.");
+        }
+        if (expected.Count != 0) throw new InvalidDataException($"Not installed: {string.Join(", ", expected)}.");
+    }
+}

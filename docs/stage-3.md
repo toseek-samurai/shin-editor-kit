@@ -9,8 +9,8 @@ The editor works without any language. The optional [JSON adapter](../src/Editor
 Pack the solution as described in [stage 2](stage-2.md). In a .NET 10 Avalonia application reference both local packages:
 
 ```xml
-<PackageReference Include="EditorKit.Avalonia" Version="0.1.0-preview.8" />
-<PackageReference Include="EditorKit.Json" Version="0.1.0-preview.8" />
+<PackageReference Include="EditorKit.Avalonia" Version="0.1.0-preview.12" />
+<PackageReference Include="EditorKit.Json" Version="0.1.0-preview.12" />
 ```
 
 ```csharp
@@ -68,6 +68,6 @@ The parser reports the first syntax error, converted from UTF-8 byte positions. 
 
 ## Verification
 
-Use the [standard commands](../README.md#verify). [Provider tests](../tests/EditorKit.Tests/JsonLanguageTests.cs) cover edits, escaping, incomplete prefixes, Unicode, schema scope, stale results and size limits. The [native smoke](../samples/EditorKit.Playground/MainWindow.LanguageSmoke.cs) exercises the JSON sample with a pinned pane, control events, popup selection, error navigation, folding, cross-view undo, superseded work and provider failure. It saves synthetic frames under `artifacts/smoke/`. The WPF probe tests the shared document only.
+Use the [standard commands](../README.md#verify). [Provider tests](../tests/EditorKit.Tests/JsonLanguageTests.cs) cover edits, escaping, incomplete prefixes, Unicode, schema scope, stale results and size limits. The [native smoke](../samples/EditorKit.Playground/MainWindow.LanguageSmoke.cs) exercises the JSON sample with a pinned pane, control events, popup selection, error navigation, folding, cross-view undo, superseded work and provider failure. It saves synthetic frames under `artifacts/smoke/`. The [WPF sample](stage-6.md) also tests JSON completion and fixes.
 
 [Orbit](../samples/EditorKit.Orbit/OrbitLanguage.cs) is the second adapter. It uses only the public Core contracts and host-supplied stations. Its diagnostics, quick fixes, completions, templates, hover and folds share the same presentation as JSON. The native smoke verifies both. The TypeScript sample is still a line colorizer, not a language service. See [stage 4](stage-4.md) for language projections. No external language server is required.

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Opt-in, local language server sessions for EditorKit documents.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />
+    <PackageReference Include="StreamJsonRpc" />
+  </ItemGroup>
+  <!-- MessagePack's StringTools dependency ships a runtime DLL but no reference assembly.
+       Supply it only to ApiCompat, not to the compiler or the public package contract. -->
+  <Target Name="IncludeRuntimeOnlyStringTools" BeforeTargets="GetReferencesForApiCompatValidatePackage">
+    <ItemGroup>
+      <ReferencePathWithRefAssemblies Include="@(RuntimeCopyLocalItems)"
+                                     Condition="'%(RuntimeCopyLocalItems.Filename)' == 'Microsoft.NET.StringTools'" />
+    </ItemGroup>
+  </Target>
+</Project>

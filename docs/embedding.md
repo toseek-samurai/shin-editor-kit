@@ -6,11 +6,15 @@ Start with [the local packages](stage-2.md#install-locally). This is a .NET 10 p
 | --- | --- | --- |
 | Nonvisual language tools, native host, immutable text | EditorKit.Core | Document, editing session, history, language contracts |
 | Native desktop control | EditorKit.Avalonia | Includes Core; the application chooses Avalonia.Desktop and theme |
+| Native Windows control | EditorKit.Wpf | [WPF XAML and host lifecycle](stage-6.md#embed-in-wpf); no Avalonia dependency |
+| Windows Forms | Either desktop adapter | [ElementHost or WinFormsAvaloniaControlHost](stage-6.md#embed-in-winforms) |
 | Local JSON | EditorKit.Json | Includes Core; never pulls in Avalonia |
 | Markdown fences | EditorKit.Markdown | Includes Core and Markdig; the host selects child languages |
 | JavaScript tagged templates | EditorKit.JavaScript | Includes Core and Acornima; the SQL adapter is optional |
 | C# | EditorKit.CSharp | [Roslyn, call help and local symbols](stage-5.md#c-with-roslyn) |
 | SQL | EditorKit.Sql | [Dialects, host catalog and validators](stage-5.md#supply-sql-metadata) |
+| PostgreSQL estimated plans | EditorKit.Sql | [Bind a supplied JSON plan to a snapshot](stage-5.md#postgresql-query-plans) |
+| External language server | EditorKit.Lsp | [Trusted stdio session and rename preview](lsp.md), no bundled server |
 | Your language | Core only | See [Orbit](../samples/EditorKit.Orbit/OrbitLanguage.cs); this sample is not a NuGet dependency |
 
 ## First view
@@ -103,6 +107,12 @@ Assign `new EditorLanguage(Completion: new EmptyLineCatalog("Luna"))` to the vie
 For a richer example, [Orbit](../samples/EditorKit.Orbit/OrbitLanguage.cs) combines both contracts. A workspace supplies a catalog, for example `OrbitLanguage.Create("Terra", "Luna", "Europa")`. Type `rou` on an empty line and accept the route template. In a route, `from` and `to` use stations, `mode` uses flight profiles and `speed` validates a positive decimal. The sample accepts one field per line and whole-line # comments. It does not execute programs. Limits: 4,096 lines, 4,096 units per line and 262,144 total units.
 
 ## Display diagnostics
+
+For services with asynchronous reports inspect `Analysis?.HasDiagnosticReport == true` before
+interpreting an empty list. A provider implementing `IVersionedDiagnostics` can publish a bounded
+replacement report for an exact snapshot. The control subscribes while attached and refreshes
+annotations without reopening folds or cancelling completion. Return an uninitialized array for
+an unavailable report and an initialized empty array for an explicitly clean report.
 
 Set `ShowInlineDiagnostics` to false to hide the end-of-line text in one control. The
 gutter markers (when line numbers are visible), underlines and keyboard navigation remain available.

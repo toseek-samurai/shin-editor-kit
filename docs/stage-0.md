@@ -9,7 +9,7 @@ The experiment is whether an editor with its own text and input model can remain
 - [Core](../src/EditorKit.Core) has no package references. EditorDocument owns the logical lines, actual line separators, revision and bounded undo/redo. Each EditorSession owns directional selections and preferred columns. An edit publishes a range change; other sessions translate their positions. Detach a session by disposing it.
 - [Avalonia](../src/EditorKit.Avalonia) owns glyph layout, selection rectangles, hit testing, focus, input, clipboard, IME preedit, a basic automation value provider and independent scroll offsets. It uses the platform text formatter. It does not embed another editor.
 - [Playground](../samples/EditorKit.Playground) supplies fixtures, optional line-local highlighting, commands, themes, metrics and a standalone native probe.
-- [WPF](../samples/EditorKit.WpfProbe) independently hosts two views with WPF TextFormatter. It proves that sharing the editing core does not require either Avalonia or a bridge. This is a small proof, not a feature-equivalent WPF control.
+- [WPF](../samples/EditorKit.WpfProbe) originally hosted two views with WPF TextFormatter. It proved that sharing the editing core does not require either Avalonia or a bridge. That prototype was replaced by the [Windows adapter](stage-6.md).
 - [Comparison](../benchmarks/EditorKit.Comparison) is isolated from all production projects and the playground.
 
 ## Contracts to preserve
@@ -26,7 +26,7 @@ The stage-0 model is synchronous and single-writer. It uses indexed logical line
 | Windows 11 x64 | Framework-dependent Avalonia and WPF probes on .NET Desktop Runtime 10 | Both exited successfully |
 | Ubuntu 24.04 x64 via WSLg | Self-contained Linux build, X11 native Avalonia smoke | Passed with the two X11 libraries below; additional fonts fixed missing glyphs |
 
-Windows and Linux binaries were cross-published on macOS. This does not establish that a fresh Windows or Linux checkout builds, or that all native display configurations work. The WPF smoke checks that both views painted, then replaces text and undoes from the other view. It does not take screenshots.
+Windows and Linux binaries were cross-published on macOS. This does not establish that a fresh Windows or Linux checkout builds, or that all native display configurations work. The initial WPF smoke checked that both views painted, then replaced text and undid it from the other view. The [current Windows samples](stage-6.md) exercise the packaged control.
 
 The Avalonia smoke checks edits and cross-view undo, document switching, routed keyboard input, IME preedit/commit separation, Cyrillic hit testing, independent zoom and scrolling, long-line horizontal navigation, bounded layouts, theme and split changes. At a 1024 by 640 window it retained 21 and 23 layouts in the two panes of the 100,000-line fixture. The PNG files are snapshots rendered from the window content, not captures of other desktop applications.
 
@@ -60,4 +60,4 @@ An early version copied the entire long line, allocating about 6 MiB per pair. R
 2. Compare newline insertion near the start of a large document, random edits, a long Unicode line, cold opens, memory after repeated closes and real frame times. Decide on a persistent indexed buffer using these results. Preserve the string-model oracle.
 3. Introduce immutable snapshots, grouped edit transactions, explicit anchor affinity and save points before asynchronous providers. Keep providers out of UI and do not let stale results cross document revisions.
 4. Add the language SDK and contextual completion, then multi-language projections, diagnostics and optional LSP/Roslyn integrations. Current sample colors do not parse or execute code.
-5. Before a package release: review dependency and asset notices, add a cross-platform build matrix and test package consumers. The source uses [Apache-2.0](../LICENSE). No package publishing is configured.
+5. Before a package release: review dependency and asset notices and run the [cross-platform matrix and consumer checks](packaging.md). The source uses [Apache-2.0](../LICENSE). No package publishing is configured.

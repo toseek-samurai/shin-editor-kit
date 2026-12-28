@@ -80,3 +80,33 @@ At the tested viewport all three platforms retained 27 row layouts. Single CPU d
 were 2.83 ms on macOS arm64, 3.56 ms on Windows x64 and 2.44 ms in Ubuntu x64 through WSLg.
 These are observations after analysis, not percentiles, wall-clock input latency or a CI threshold.
 The smoke uses routed input and opens its window without requesting desktop activation.
+
+## Desktop endurance
+
+```sh
+dotnet run --project samples/EditorKit.Playground -c Release -- --soak-seconds 600
+```
+
+The [native Avalonia workload](../samples/EditorKit.Playground/MainWindow.Soak.cs) accepts
+10-1,800 seconds, uses an active desktop, and exits automatically. It uses synthetic data
+without a language server or system clipboard. Each cycle scrolls two views of 100,000
+lines independently, types into one and undoes in its peer, switches to JSON, pins a
+revision during IME input, then hit-tests a 1 MiB line. The first 100 measured cycles
+also replace a temporary buffer and keep only a weak reference to it.
+
+One macOS arm64 Release run during preview.11 development: three warm-up cycles, 600.1 s
+measured, 1,056 cycles, 13,728 edits excluding undo. The p95 of the 12,672 single-character
+routed input calls was **0.725 ms**. It excludes IME input, asynchronous analysis, rendering
+and presentation. This is not input-to-screen latency. At most 63 row layouts were observed
+across both views. These are observations for one viewport, not universal thresholds.
+
+| Measurement | After warm-up | Highest sample | End |
+| --- | ---: | ---: | ---: |
+| Managed after a requested collection | 49.2 MiB | 50.5 MiB | 49.3 MiB |
+| Process working set | 250.3 MiB | 260.0 MiB | 160.7 MiB |
+
+Reports are sampled approximately once per minute. The process includes the Playground,
+retained synthetic samples and measurement buffers. None of the 100 replaced documents
+was reachable at the end. The check is not a native heap profiler or proof of zero leaks.
+On Windows, the [WPF lifetime check](../samples/EditorKit.WpfProbe/Smoke.cs) separately
+keeps one document alive while removing 100 transient views.

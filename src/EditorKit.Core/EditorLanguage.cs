@@ -7,8 +7,10 @@ public sealed record EditorLanguage(ILanguageAnalyzer? Analyzer = null, IComplet
 {
     /// <summary>Optional call information for the current argument.</summary>
     public ISignatureHelpProvider? Signatures { get; init; }
-    /// <summary>Optional source navigation inside this revision.</summary>
+    /// <summary>Optional source navigation inside this revision or to another host document.</summary>
     public ISymbolNavigationProvider? Navigation { get; init; }
+    /// <summary>Optional producer of proposed changes. Never applies edits or opens files.</summary>
+    public IRenameProvider? Rename { get; init; }
 }
 
 /// <summary>Display text and optional emphasis range within that text, not the document.</summary>
@@ -21,14 +23,52 @@ public interface ISignatureHelpProvider
     ValueTask<SignatureHelp?> GetSignatureAsync(TextSnapshot snapshot, int offset, CancellationToken cancellationToken);
 }
 
-/// <summary>Source declaration and ordered uses in the requested snapshot. External declarations have no local target.</summary>
-public sealed record SymbolTargets(TextSpan? Definition, ImmutableArray<TextSpan> References);
+/// <summary>A location in a known document. The host checks the URI and revision again before selection.</summary>
+public sealed record DocumentLocation(Uri Uri, TextSnapshot Snapshot, TextSpan Span);
+
+/// <summary>Local declaration and ordered uses, with optional targets in other documents.</summary>
+public sealed record SymbolTargets(TextSpan? Definition, ImmutableArray<TextSpan> References)
+{
+    /// <summary>A declaration outside the requested snapshot, never a request to read from disk.</summary>
+    public DocumentLocation? ExternalDefinition { get; init; }
+    /// <summary>References in other registered documents.</summary>
+    public ImmutableArray<DocumentLocation> ExternalReferences { get; init; } = [];
+}
+
+/// <summary>Proposed text replacements in one document, relative to its original snapshot.</summary>
+public sealed record RenameDocument(Uri Uri, TextSnapshot Snapshot, ImmutableArray<TextEdit> Edits);
+
+/// <summary>Data only. Review all documents together; a stale member invalidates the whole preview.</summary>
+public sealed record RenamePreview(ImmutableArray<RenameDocument> Documents);
+
+/// <summary>Plan an explicit symbol rename, without executing commands or writing to any document.</summary>
+public interface IRenameProvider
+{
+    /// <summary>Return null if there is no complete, representable proposal.</summary>
+    ValueTask<RenamePreview?> PreviewRenameAsync(TextSnapshot snapshot, int offset, string newName,
+        CancellationToken cancellationToken);
+}
 
 /// <summary>Resolve a symbol by identity rather than searching for equal words.</summary>
 public interface ISymbolNavigationProvider
 {
     /// <summary>Return null for ambiguous or unresolved symbols.</summary>
     ValueTask<SymbolTargets?> GetTargetsAsync(TextSnapshot snapshot, int offset, CancellationToken cancellationToken);
+
+    /// <summary>Limit expensive lookups when the caller only needs one kind of target.</summary>
+    ValueTask<SymbolTargets?> GetTargetsAsync(TextSnapshot snapshot, int offset, SymbolQuery query,
+        CancellationToken cancellationToken) => GetTargetsAsync(snapshot, offset, cancellationToken);
+}
+
+/// <summary>Requested symbol information for an interactive command.</summary>
+public enum SymbolQuery
+{
+    /// <summary>Find a declaration.</summary>
+    Definition,
+    /// <summary>Find usages.</summary>
+    References,
+    /// <summary>Resolve both declaration and usages.</summary>
+    All
 }
 
 /// <summary>Produces revision-specific decorations and problems. Shared analyzers must support concurrent callers.</summary>
@@ -36,6 +76,16 @@ public interface ILanguageAnalyzer
 {
     /// <summary>Read an immutable revision on a worker. Do not modify the document or access controls.</summary>
     ValueTask<LanguageAnalysis> AnalyzeAsync(TextSnapshot snapshot, CancellationToken cancellationToken);
+}
+
+/// <summary>Optional analyzer capability for diagnostics that arrive after syntax analysis.
+/// Notifications may originate on a worker thread. A default array means no current report.</summary>
+public interface IVersionedDiagnostics
+{
+    /// <summary>Raised after a new report is available for this exact revision.</summary>
+    event Action<TextSnapshot>? DiagnosticsChanged;
+    /// <summary>Obtain the cached, bounded report without blocking or starting work.</summary>
+    ImmutableArray<Diagnostic> GetDiagnostics(TextSnapshot snapshot);
 }
 
 /// <summary>Optional source of ranked replacements. Explicit invocation works without a trigger.</summary>
@@ -138,6 +188,8 @@ public sealed record LanguageAnalysis
     public ImmutableArray<SyntaxToken> Tokens { get; init; } = [];
     /// <summary>Problems for the current revision. Return them in source order.</summary>
     public ImmutableArray<Diagnostic> Diagnostics { get; init; } = [];
+    /// <summary>False when an empty list means diagnostics have not been supplied.</summary>
+    public bool HasDiagnosticReport { get; init; } = true;
     /// <summary>Foldable regions with at least one interior line.</summary>
     public ImmutableArray<FoldRange> Folds { get; init; } = [];
     /// <summary>Embedded scopes in outer-to-inner order. Interpolations are excluded.</summary>

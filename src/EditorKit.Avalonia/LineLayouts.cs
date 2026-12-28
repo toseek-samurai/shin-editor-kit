@@ -10,7 +10,7 @@ namespace EditorKit.Avalonia;
 /// <summary>Line-relative UTF-16 span and text brush supplied by a host colorizer.</summary>
 public readonly record struct Highlight(int Start, int Length, IBrush Brush);
 
-internal sealed class LineLayouts
+internal sealed class LineLayouts : ILineMetrics
 {
     private readonly Dictionary<int, Row> rows = new();
     private readonly Typeface face = new(new FontFamily(OperatingSystem.IsMacOS()
@@ -76,17 +76,9 @@ internal sealed class LineLayouts
     public Row Get(EditorDocument doc, VisualLine segment, double offset, double width, IBrush foreground,
         Func<string, IEnumerable<Highlight>>? highlight, Func<int, int, int, IEnumerable<Highlight>>? tokens)
     {
-        var (index, line, start, end) = segment;
+        int index = segment.Index, line = segment.Line;
+        var (start, end, origin) = segment.Window(doc, offset, width, CellWidth);
         int length = doc.GetLineLength(line);
-        double origin = 0;
-        // A bounded, monospace window for minified lines. Never shape a megabyte at once.
-        if (end - start > 4096)
-        {
-            int left = (int)(offset / CellWidth);
-            start = doc.Clamp(new(line, Math.Max(0, left / 128 * 128 - 128))).Column;
-            end = doc.Clamp(new(line, start + 384 + (int)(width / CellWidth)), forward: true).Column;
-            origin = start * CellWidth;
-        }
 
         if (rows.TryGetValue(index, out var cached))
         {

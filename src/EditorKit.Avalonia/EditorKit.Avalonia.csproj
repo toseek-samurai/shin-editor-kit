@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Using Include="EditorKit.Views" />
     <PackageReference Include="Avalonia" />
   </ItemGroup>
 </Project>

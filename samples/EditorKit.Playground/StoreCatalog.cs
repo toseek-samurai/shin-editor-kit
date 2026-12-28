@@ -6,8 +6,7 @@ namespace EditorKit.Playground;
 // The host supplies one immutable catalog per connection. No live discovery.
 internal static class StoreCatalog
 {
-    public static EditorLanguage PostgreSql() => SqlLanguage.Create(
-        new SqlCatalog(SqlDialect.PostgreSql,
+    private static readonly SqlCatalog Store = new(SqlDialect.PostgreSql,
         [
             new SqlTable("products",
             [
@@ -31,7 +30,23 @@ internal static class StoreCatalog
             IsComplete = true,
             DefaultSchema = "store",
             Parameters = [new("tenantId", "integer"), new("category", "text"), new("minimum", "numeric")]
-        }, new PublishedPriceRule(), new ExplicitColumnsValidator());
+        };
+
+    public static EditorLanguage PostgreSql(params ISqlValidator[] extra) =>
+        SqlLanguage.Create(Store, [new PublishedPriceRule(), new ExplicitColumnsValidator(), .. extra]);
+
+    public static PostgresPlan SamplePlan(TextSnapshot original) => PostgresPlan.Parse(original, Store, """
+        [{"Plan":{"Node Type":"Limit","Total Cost":604.20,"Plan Rows":50,"Plans":[
+          {"Node Type":"Sort","Total Cost":605.60,"Plan Rows":610,"Plans":[
+            {"Node Type":"Nested Loop","Plan Rows":610,"Total Cost":573.10,"Plans":[
+              {"Node Type":"Seq Scan","Relation Name":"products","Schema":"store","Alias":"p",
+               "Plan Rows":152,"Total Cost":243.25,"Filter":"(category = $1)"},
+              {"Node Type":"Index Scan","Relation Name":"orders","Schema":"store","Alias":"o",
+               "Index Name":"by_product","Plan Rows":4,"Total Cost":2.13}
+            ]}
+          ]}
+        ]}}]
+        """);
 
     public static EditorLanguage ClickHouse() => SqlLanguage.Create(new SqlCatalog(SqlDialect.ClickHouse,
     [

@@ -6,6 +6,8 @@
     <OutputType>WinExe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/EditorKit.Core/EditorKit.Core.csproj" />
+    <Compile Include="../Shared/SettingsSample.cs" Link="SettingsSample.cs" />
+    <ProjectReference Include="../../src/EditorKit.Wpf/EditorKit.Wpf.csproj" />
+    <ProjectReference Include="../../src/EditorKit.Json/EditorKit.Json.csproj" />
   </ItemGroup>
 </Project>

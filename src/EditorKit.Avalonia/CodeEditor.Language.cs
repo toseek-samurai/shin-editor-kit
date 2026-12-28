@@ -14,7 +14,7 @@ public sealed partial class CodeEditor
     public static readonly StyledProperty<EditorLanguage?> LanguageProperty =
         AvaloniaProperty.Register<CodeEditor, EditorLanguage?>(nameof(Language));
 
-    private readonly LanguageWorker<(LanguageAnalysis Result, DiagnosticIndex? Issues)> analysisWorker = new();
+    private readonly ViewAnalysis analysisState = new(action => Dispatcher.UIThread.Post(action));
     private readonly LanguageWorker<ImmutableArray<CompletionItem>> completionWorker = new();
     private readonly LanguagePopup popup = new();
     private readonly DispatcherTimer hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(420) };
@@ -29,7 +29,7 @@ public sealed partial class CodeEditor
     }
 
     /// <summary>Current results, or null while unavailable or waiting. Null does not imply valid text.</summary>
-    public LanguageAnalysis? Analysis { get; private set; }
+    public LanguageAnalysis? Analysis => analysisState.Current;
     /// <summary>Whether the editor is displaying completion candidates.</summary>
     public bool IsCompletionOpen => popup.Selected is not null;
     /// <summary>Whether the editor is displaying token or diagnostic information.</summary>
@@ -46,6 +46,19 @@ public sealed partial class CodeEditor
 
     private void InitializeLanguage()
     {
+        analysisState.Changed += syntaxChanged =>
+        {
+            focusedIssue = -1;
+            if (syntaxChanged && Analysis is { } result)
+            {
+                visual.SetFolds(result.Folds.AsSpan());
+                UpdateViewport(Bounds.Size);
+                RefreshStyles();
+            }
+            else InvalidateVisual();
+            AnalysisChanged?.Invoke(this, EventArgs.Empty);
+        };
+        analysisState.Failed += error => LanguageFailed?.Invoke(error);
         VisualChildren.Add(popup);
         LogicalChildren.Add(popup);
         popup.Accepted += AcceptCompletion;
@@ -71,47 +84,14 @@ public sealed partial class CodeEditor
     private void AnalyzeDocument(bool editing)
     {
         ClosePopup();
-        analysisWorker.Cancel();
         Cursor = textCursor;
-        diagnostics = null;
         focusedIssue = -1;
-        if (Analysis is not null)
-        {
-            Analysis = null;
-            AnalysisChanged?.Invoke(this, EventArgs.Empty);
-        }
         if (!editing)
         {
             visual.ClearFolds();
             RefreshStyles();
         }
-        if (session is not { } view || Language?.Analyzer is not { } analyzer) return;
-        var basis = view.Document.Snapshot;
-        analysisWorker.Submit(async token =>
-        {
-            var analysis = await analyzer.AnalyzeAsync(basis, token).ConfigureAwait(false);
-            return (analysis, Index(analysis, token));
-        }, result => Publish(result.Result, result.Issues), error =>
-        {
-            var failure = new LanguageAnalysis { Diagnostics = [new(default, "Language analysis failed.")] };
-            Publish(failure, Index(failure, default));
-            LanguageFailed?.Invoke(error);
-        }, editing ? 30 : 0);
-
-        DiagnosticIndex? Index(LanguageAnalysis result, CancellationToken token) =>
-            result.Diagnostics.IsDefaultOrEmpty ? null : new(basis, result.Diagnostics, token);
-
-        void Publish(LanguageAnalysis result, DiagnosticIndex? index)
-        {
-            if (session != view || basis != view.Document.Snapshot || Language?.Analyzer != analyzer) return;
-            diagnostics = index;
-            var items = index?.Items ?? ImmutableArray<Diagnostic>.Empty;
-            Analysis = result.Diagnostics == items ? result : result with { Diagnostics = items };
-            visual.SetFolds(result.Folds.AsSpan());
-            UpdateViewport(Bounds.Size);
-            RefreshStyles();
-            AnalysisChanged?.Invoke(this, EventArgs.Empty);
-        }
+        analysisState.Request(session?.Document, Language?.Analyzer, editing);
     }
 
     /// <summary>Request suggestions for a focused, writable view with an empty selection.</summary>
@@ -232,7 +212,7 @@ public sealed partial class CodeEditor
 
     private bool ShowInfo(TextPoint point, Rect anchor)
     {
-        if (session is null || Analysis is null) return false;
+        if (IsComposing || session is null || Analysis is null) return false;
         var hint = point == Caret && DiagnosticAtCaret is { } issue ? issue.Message
             : Analysis.HoverAt(session.Document.Snapshot.GetOffset(point));
         if (string.IsNullOrEmpty(hint)) return false;

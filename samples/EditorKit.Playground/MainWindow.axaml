@@ -14,6 +14,15 @@
           <TextBlock Text="Playground" Foreground="{DynamicResource Soft}" FontSize="15" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
+          <Button x:Name="RenameButton" Classes="tool" IsVisible="False" ToolTip.Tip="Preview rename" AutomationProperties.Name="Preview rename">
+            <TextBlock Classes="icon" Text="&#xe264;" />
+          </Button>
+          <Button x:Name="PlanButton" IsVisible="False" Padding="9,0" ToolTip.Tip="Estimated plan for the original sample" AutomationProperties.Name="Sample query plan">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <TextBlock Classes="icon" Text="&#xe429;" />
+              <TextBlock Text="Plan" FontWeight="SemiBold" />
+            </StackPanel>
+          </Button>
           <Button x:Name="FixButton" Classes="tool" IsVisible="False" ToolTip.Tip="Quick fix" AutomationProperties.Name="Quick fix"><TextBlock Classes="icon" Text="&#xe35a;" Foreground="{DynamicResource Amber}" /></Button>
           <Button x:Name="CompleteButton" Classes="tool" IsVisible="False" ToolTip.Tip="Show suggestions" AutomationProperties.Name="Show suggestions"><TextBlock Classes="icon" Text="&#xe1c1;" /></Button>
           <Button x:Name="OccurrenceButton" Classes="tool" ToolTip.Tip="Select next occurrence" AutomationProperties.Name="Select next occurrence"><TextBlock Classes="icon" Text="&#xe263;" /></Button>
@@ -63,8 +72,8 @@
       </Grid>
     </Border>
 
-    <Grid Grid.Row="2" ColumnDefinitions="Auto,*">
-      <Border x:Name="Sidebar" Width="190" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,1,0" Padding="10,19,10,14">
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*" RowDefinitions="*,Auto">
+      <Border x:Name="Sidebar" Grid.RowSpan="2" Width="190" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,1,0" Padding="10,19,10,14">
         <Grid RowDefinitions="*,Auto">
           <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
@@ -157,6 +166,26 @@
           <editor:CodeEditor x:Name="ViewB" Grid.Row="1" FontSize="13.5" AutomationProperties.Name="Source view B"/>
         </Grid>
       </Grid>
+      <Border x:Name="Inspection" Grid.Row="1" Grid.Column="1" IsVisible="False" BorderThickness="0,1,0,0"
+              BorderBrush="{DynamicResource Edge}" Background="{DynamicResource Surface}" Padding="16,5,12,8">
+        <Grid RowDefinitions="34,Auto,Auto">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <TextBlock x:Name="InspectionTitle" FontWeight="SemiBold" Foreground="{DynamicResource Mint}" />
+            <TextBlock Grid.Column="1" x:Name="InspectionDetail" Margin="14,0" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="2" x:Name="CloseInspection" Classes="tiny" ToolTip.Tip="Close panel" AutomationProperties.Name="Close panel">
+              <TextBlock Classes="icon" Text="&#xe1b1;"/>
+            </Button>
+          </Grid>
+          <Grid x:Name="RenameBar" IsVisible="False" Grid.Row="1" Margin="0,3,0,6" ColumnDefinitions="260,Auto,*" ColumnSpacing="10">
+            <TextBox x:Name="RenameText" Classes="search" PlaceholderText="New name" MaxLength="256" AutomationProperties.Name="New symbol name"/>
+            <Button x:Name="PreviewButton" Grid.Column="1" Classes="current" Padding="15,0" Content="Preview"/>
+            <TextBlock Grid.Column="2" x:Name="RenameStatus" Foreground="{DynamicResource Soft}" TextTrimming="CharacterEllipsis"/>
+          </Grid>
+          <ScrollViewer Grid.Row="2" MaxHeight="158" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="InspectionRows"/>
+          </ScrollViewer>
+        </Grid>
+      </Border>
     </Grid>
 
     <Border Grid.Row="3" Background="{DynamicResource Bar}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,1,0,0" Padding="19,0">

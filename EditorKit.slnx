@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/EditorKit.Core/EditorKit.Core.csproj" />
+    <Project Path="src/EditorKit.Lsp/EditorKit.Lsp.csproj" />
     <Project Path="src/EditorKit.CSharp/EditorKit.CSharp.csproj" />
     <Project Path="src/EditorKit.Sql/EditorKit.Sql.csproj" />
     <Project Path="src/EditorKit.Json/EditorKit.Json.csproj" />
@@ -17,5 +18,8 @@
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/EditorKit.Comparison/EditorKit.Comparison.csproj" />
+  </Folder>
+  <Folder Name="/eng/">
+    <Project Path="eng/Packages/Packages.csproj" />
   </Folder>
 </Solution>

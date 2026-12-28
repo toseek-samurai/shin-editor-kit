@@ -53,9 +53,14 @@ public sealed record SqlCatalog(SqlDialect Dialect, ImmutableArray<SqlTable> Tab
 public sealed record SqlFilter(SqlTable Table, string Alias, SqlColumn Column, TextSpan Range,
     string Clause, bool Equality, bool ComparedToValue);
 
+/// <summary>A resolved FROM or JOIN source. The range covers its table name, not the alias.</summary>
+public sealed record SqlSource(SqlTable Table, string Alias, TextSpan Range);
+
 /// <summary>Only confirmed references are included. An empty filter set is not proof of an unfiltered query.</summary>
 public sealed record SqlValidationContext(TextSnapshot Snapshot, SqlCatalog Catalog, ImmutableArray<SqlFilter> Filters)
 {
+    /// <summary>Bound relations for an unambiguous, flat query scope.</summary>
+    public ImmutableArray<SqlSource> Sources { get; init; } = [];
     /// <summary>Source spans of stars projecting all columns. Excludes aggregations and multiplication.</summary>
     public ImmutableArray<TextSpan> Wildcards { get; init; } = [];
 }

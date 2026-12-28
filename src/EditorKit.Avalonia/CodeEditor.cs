@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.TextInput;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -38,7 +39,8 @@ public sealed partial class CodeEditor : Control
     private readonly Cursor textCursor = new(StandardCursorType.Ibeam);
     private readonly Cursor actionCursor = new(StandardCursorType.Hand);
     private readonly Func<int, int, int, IEnumerable<Highlight>> tokenColors;
-    private readonly InputClient input;
+    private InputClient input;
+    private TopLevel? topLevel;
     private readonly VisualLines visual = new();
     private bool trailing;
     private SearchResults? matches;
@@ -65,7 +67,7 @@ public sealed partial class CodeEditor : Control
         SetCurrentValue(DocumentProperty, new EditorDocument());
         TextInputMethodClientRequested += (_, e) =>
         {
-            if (Document is { IsReadOnly: false }) e.Client = input;
+            if (session?.Document.IsReadOnly == false && IsEffectivelyEnabled) e.Client = input;
         };
         vertical.ValueChanged += (_, _) => ScrollChanged();
         horizontal.ValueChanged += (_, _) => ScrollChanged();
@@ -166,6 +168,8 @@ public sealed partial class CodeEditor : Control
     {
         base.OnAttachedToVisualTree(e);
         attached = true;
+        topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel is not null) topLevel.ScalingChanged += ScalingChanged;
         BindDocument();
     }
 
@@ -173,8 +177,17 @@ public sealed partial class CodeEditor : Control
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         attached = false;
+        if (topLevel is not null) topLevel.ScalingChanged -= ScalingChanged;
+        topLevel = null;
         BindDocument();
         base.OnDetachedFromVisualTree(e);
+    }
+
+    private void ScalingChanged(object? sender, EventArgs e)
+    {
+        RefreshStyles();
+        input.Remeasure();
+        InvalidateArrange();
     }
 
     /// <inheritdoc/>
@@ -204,6 +217,7 @@ public sealed partial class CodeEditor : Control
             if (visual.Count > 0)
                 vertical.Value = visual.IndexOf(new(top.Line, top.Start)) * RowHeight;
             horizontal.Value = left * layouts.CellWidth;
+            input.Remeasure();
             if (follow) Reveal();
             InvalidateArrange();
             InvalidateVisual();
@@ -212,13 +226,14 @@ public sealed partial class CodeEditor : Control
 
     private void BindDocument()
     {
+        input.Cancel();
+        input = new(this);
         if (session is not null)
         {
             session.Document.Changed -= DocumentChanged;
             session.Dispose();
             session = null;
         }
-        input.Clear();
         ResetNavigation();
         visual.Configure(null, 0, layouts, null);
         layouts.Clear();
@@ -230,6 +245,9 @@ public sealed partial class CodeEditor : Control
         vertical.Value = horizontal.Value = 0;
         AnalyzeDocument(editing: false);
         UpdateViewport(Bounds.Size);
+        if (attached && IsFocused)
+            RaiseEvent(new TextInputMethodClientRequeryRequestedEventArgs
+                { RoutedEvent = InputMethod.TextInputMethodClientRequeryRequestedEvent });
         InvalidateArrange();
         InvalidateVisual();
     }
@@ -256,6 +274,7 @@ public sealed partial class CodeEditor : Control
         visual.Edited(change);
         AnalyzeDocument(editing: true);
         UpdateViewport(Bounds.Size, change);
+        input.TextChanged();
         InvalidateVisual();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -502,11 +521,12 @@ public sealed partial class CodeEditor : Control
         if (input.Preedit.Length > 0)
         {
             using var preview = layouts.Text(input.Preedit, colors.Ink);
-            context.FillRectangle(colors.Paper, new Rect(caret.X, caret.Y, preview.Width, caret.Height));
-            preview.Draw(context, caret.Position);
-            context.FillRectangle(colors.Caret, new Rect(caret.X, caret.Bottom, preview.Width, 1));
+            var origin = input.Origin;
+            context.FillRectangle(colors.Paper, new Rect(origin.X, caret.Y, preview.WidthIncludingTrailingWhitespace, caret.Height));
+            preview.Draw(context, origin);
+            context.FillRectangle(colors.Caret, new Rect(origin.X, caret.Bottom, preview.WidthIncludingTrailingWhitespace, 1));
         }
-        context.FillRectangle(colors.Caret, caret.Translate(new Vector(input.CursorOffset, 0)));
+        context.FillRectangle(colors.Caret, IsComposing ? input.CursorRectangle : caret);
     }
 
     private sealed record Palette(IBrush Paper, IBrush Ink, IBrush CurrentLine, IBrush Selection, IBrush Caret, IBrush Match)

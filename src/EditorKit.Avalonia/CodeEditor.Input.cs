@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Input.TextInput;
+using EditorKit.Core;
 
 namespace EditorKit.Avalonia;
 
@@ -39,7 +40,7 @@ public sealed partial class CodeEditor
     {
         ClosePopup();
         occurrenceRequest?.Cancel();
-        input.Clear();
+        input.Cancel();
         base.OnLostFocus(e);
         InvalidateVisual();
     }
@@ -110,9 +111,9 @@ public sealed partial class CodeEditor
     /// <inheritdoc/>
     protected override void OnTextInput(TextInputEventArgs e)
     {
-        if (session is null || IsReadOnly || string.IsNullOrEmpty(e.Text)) return;
+        if (session is null || IsReadOnly || input.Resetting || string.IsNullOrEmpty(e.Text)) return;
         bool inCall = IsSignatureHelpOpen || signatureWorker.IsBusy;
-        input.Clear();
+        input.Commit();
         session.Insert(e.Text);
         Reveal();
         e.Handled = true;
@@ -236,33 +237,130 @@ public sealed partial class CodeEditor
         Reveal();
     }
 
+    /// <summary>Whether a tentative input method string is visible. It is not part of the document.</summary>
+    public bool IsComposing => input.Preedit.Length != 0;
+
     private sealed class InputClient(CodeEditor owner) : TextInputMethodClient
     {
+        private int cursor;
+        private double advance;
+        private TextPoint anchor, caret;
+        private int count;
+        private bool notifying;
+        public bool Resetting { get; private set; }
         public string Preedit { get; private set; } = "";
-        public double CursorOffset { get; private set; }
         public override Visual TextViewVisual => owner;
         public override bool SupportsPreedit => true;
-        public override bool SupportsSurroundingText => false;
-        public override string SurroundingText => "";
-        public override TextSelection Selection { get; set; }
-        public override Rect CursorRectangle => owner.CaretRect.Translate(new Vector(CursorOffset, 0));
+        private bool Current => owner.input == this && owner.session?.Document.IsReadOnly == false &&
+            owner.IsEffectivelyEnabled;
+
+        // Supply one bounded paragraph only. A multi-caret or multi-line replacement
+        // cannot be faithfully represented by the platform's single relative range.
+        public override bool SupportsSurroundingText => Current && owner.Selections.Length == 1 &&
+            owner.Caret.Line == owner.Anchor.Line && owner.session!.Document.GetLineLength(owner.Caret.Line) <= 4096;
+
+        public override string SurroundingText => SupportsSurroundingText
+            ? owner.session!.Document.GetLine(owner.Caret.Line) : "";
+
+        public override TextSelection Selection
+        {
+            get => SupportsSurroundingText ? new(owner.Anchor.Column, owner.Caret.Column) : default;
+            set
+            {
+                if (notifying || Resetting || !SupportsSurroundingText || Selection == value) return;
+                int line = owner.Caret.Line;
+                var doc = owner.session!.Document;
+                int length = doc.GetLineLength(line);
+                if ((uint)value.Start > length || (uint)value.End > length) return;
+                var start = new TextPoint(line, value.Start);
+                var end = new TextPoint(line, value.End);
+                if (doc.Clamp(start) == start && doc.Clamp(end) == end) owner.Select(start, end);
+            }
+        }
+
+        public Point Origin
+        {
+            get
+            {
+                var rect = owner.CaretRect;
+                if (Preedit.Length == 0) return rect.Position;
+                double x = Math.Min(rect.X, owner.viewportWidth - rect.Width - advance);
+                return new(x, rect.Y);
+            }
+        }
+
+        public override Rect CursorRectangle => !Current ? default :
+            new(Origin + new Vector(advance, 0), owner.CaretRect.Size);
+
         public override void SetPreeditText(string? text) => SetPreeditText(text, null);
+
         public override void SetPreeditText(string? text, int? cursorPos)
         {
+            if (!Current || Resetting) return;
             Preedit = text ?? "";
-            if (Preedit.Length > 0) owner.ClosePopup();
-            CursorOffset = 0;
+            cursor = Math.Clamp(cursorPos ?? Preedit.Length, 0, Preedit.Length);
+            if (Preedit.Length > 0)
+            {
+                owner.ClosePopup();
+                RememberSelection();
+            }
+            Remeasure();
+        }
+
+        public void Remeasure()
+        {
+            if (!Current) return;
+            advance = 0;
             if (Preedit.Length > 0 && owner.layouts.CellWidth > 0)
             {
                 using var preview = owner.layouts.Text(Preedit, owner.Colors.Ink);
-                int offset = Math.Clamp(cursorPos ?? Preedit.Length, 0, Preedit.Length);
-                CursorOffset = preview.TextLines[0].GetDistanceFromCharacterHit(new global::Avalonia.Media.CharacterHit(offset));
+                int offset = cursor;
+                if (offset > 0 && offset < Preedit.Length && char.IsLowSurrogate(Preedit[offset])) offset--;
+                advance = preview.TextLines[0].GetDistanceFromCharacterHit(new global::Avalonia.Media.CharacterHit(offset));
             }
             owner.InvalidateVisual();
-            Moved();
+            RaiseCursorRectangleChanged();
         }
-        public void Clear() => SetPreeditText(null);
-        public void Moved() => RaiseCursorRectangleChanged();
+
+        public void Commit()
+        {
+            Preedit = "";
+            advance = 0;
+        }
+
+        public void Cancel()
+        {
+            if (Preedit.Length == 0) return;
+            Commit();
+            Resetting = true;
+            try { RequestReset(); }
+            finally { Resetting = false; }
+            owner.InvalidateVisual();
+        }
+
+        private void RememberSelection() => (caret, anchor, count) = (owner.Caret, owner.Anchor, owner.Selections.Length);
+        public void TextChanged() => Notify(true);
+        public void Moved() => Notify(false);
+
+        private void Notify(bool edited)
+        {
+            if (!Current || notifying) return;
+            notifying = true;
+            try
+            {
+                bool moved = caret != owner.Caret || anchor != owner.Anchor || count != owner.Selections.Length;
+                bool singleLine = caret.Line == anchor.Line;
+                bool nowSingleLine = owner.Caret.Line == owner.Anchor.Line;
+                bool paragraph = caret.Line != owner.Caret.Line || count != owner.Selections.Length ||
+                    singleLine != nowSingleLine;
+                if (edited || moved) Cancel();
+                RememberSelection();
+                if (edited || paragraph) RaiseSurroundingTextChanged();
+                if (edited || moved) RaiseSelectionChanged();
+                RaiseCursorRectangleChanged();
+            }
+            finally { notifying = false; }
+        }
     }
 
     /// <inheritdoc/>
@@ -272,11 +370,11 @@ public sealed partial class CodeEditor
     {
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Edit;
         protected override string GetClassNameCore() => nameof(CodeEditor);
-        public bool IsReadOnly => editor.session?.Document.IsReadOnly != false;
+        public bool IsReadOnly => !editor.IsEffectivelyEnabled || editor.session?.Document.IsReadOnly != false;
         public string Value => editor.Document?.GetText() ?? "";
         public void SetValue(string? value)
         {
-            if (IsReadOnly || editor.session is not { } view) return;
+            if (IsReadOnly || editor.IsComposing || editor.session is not { } view) return;
             view.Select(default, view.Document.End);
             view.Insert(value ?? "");
             editor.Reveal();

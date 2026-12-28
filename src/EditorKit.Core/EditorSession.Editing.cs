@@ -149,14 +149,11 @@ public sealed partial class EditorSession
     {
         if (Document.IsReadOnly) return;
         var targets = Selections.ToArray();
-        int line = -1;
-        string text = "";
         for (int i = 0; i < targets.Length; i++)
         {
             if (!targets[i].IsEmpty) continue;
             var point = targets[i].Caret;
-            if (byWord && line != point.Line) text = Document.GetLine(line = point.Line);
-            targets[i] = new(point, byWord ? WordBoundary(point, !backward, text) : Adjacent(point, !backward));
+            targets[i] = new(point, byWord ? WordBoundary(point, !backward) : Adjacent(point, !backward));
         }
 
         var edits = new List<TextEdit>(targets.Length);

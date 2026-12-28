@@ -8,6 +8,56 @@ public class SelectionTests
     private static EditorSelection Span(int from, int to, int line = 0) => new(new(line, from), new(line, to));
 
     [Fact]
+    public void Word_commands_cross_chunks_and_preserve_separator_and_line_rules()
+    {
+        string word = new string('a', 5000) + "_9";
+        string gap = new string(' ', 513);
+        string original = "first\r\n" + gap + word + "  tail";
+        using var view = new EditorSession(new(original));
+        int end = gap.Length + word.Length;
+        Assert.Equal(Span(gap.Length, end, 1), view.WordAt(new(1, 4096)));
+        Assert.Equal(Span(end, end + 1, 1), view.WordAt(new(1, end)));
+        view.MoveTo(new(0, 5));
+        view.MoveWord(true);
+        Assert.Equal(new TextPoint(1, 0), view.Caret);
+        view.MoveWord(true);
+        Assert.Equal(new TextPoint(1, end), view.Caret);
+        view.MoveWord(false);
+        Assert.Equal(new TextPoint(1, gap.Length), view.Caret);
+        view.Delete(false, byWord: true);
+        Assert.Equal(gap + "  tail", view.Document.GetLine(1));
+        view.Undo();
+        Assert.Equal(original, view.Document.GetText());
+        view.MoveTo(new(1, 0));
+        view.Delete(false, byWord: true);
+        Assert.Equal("  tail", view.Document.GetLine(1));
+    }
+
+    [Fact]
+    public void Word_queries_on_a_megabyte_line_do_not_allocate_line_copies()
+    {
+        using var view = new EditorSession(new(string.Concat(Enumerable.Repeat("one two ", 131072))));
+        var hit = new TextPoint(0, 65537);
+        Assert.Equal(Span(65536, 65539), view.WordAt(hit));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int sum = 0;
+        for (int i = 0; i < 200; i++) sum += view.WordAt(hit).End.Column;
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(65539 * 200, sum);
+        Assert.True(allocated < 65536, $"Unexpected allocations: {allocated} bytes.");
+    }
+
+    [Fact]
+    public void Word_at_a_nonword_grapheme_returns_the_whole_text_element()
+    {
+        using var view = new EditorSession(new("e\u0301!\r\n\U0001F680\r\n"));
+        Assert.Equal(Span(0, 2), view.WordAt(new(0, 1)));
+        Assert.Equal(Span(2, 3), view.WordAt(new(0, 3)));
+        Assert.Equal(Span(0, 2, 1), view.WordAt(new(1, 2)));
+        Assert.Equal(At(0, 2), view.WordAt(new(2, 0)));
+    }
+
+    [Fact]
     public void Individual_replacements_are_literal_ordered_and_all_or_nothing()
     {
         using var view = new EditorSession(new("abc | xyz"));

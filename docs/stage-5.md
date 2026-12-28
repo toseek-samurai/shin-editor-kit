@@ -4,8 +4,8 @@
 Neither EditorKit.Core nor EditorKit.Avalonia depends on a compiler or a SQL parser.
 
 ```xml
-<PackageReference Include="EditorKit.CSharp" Version="0.1.0-preview.8" />
-<PackageReference Include="EditorKit.Sql" Version="0.1.0-preview.8" />
+<PackageReference Include="EditorKit.CSharp" Version="0.1.0-preview.12" />
+<PackageReference Include="EditorKit.Sql" Version="0.1.0-preview.12" />
 ```
 
 ## C# with Roslyn
@@ -143,6 +143,58 @@ sealed class PricePolicy : ISqlValidator
   per completion or analysis. SQL is not executed. JavaScript holes retain their synthetic placeholders;
   no interpolated value reaches the parser.
 
+## PostgreSQL query plans
+
+Select **products.pg.sql** and click **Plan**. The [host sample](../samples/EditorKit.Playground/StoreCatalog.cs)
+supplies a synthetic estimate for that original text. Editing clears the panel and its advisory.
+Undo restores the text; explicitly open Plan again to attach the example to the new revision.
+
+![Estimated plan with an index scan and a filtered sequential scan](postgres-plan.png)
+
+The host owns the planner, permissions, parameter binding and cancellation. EditorKit never connects to
+a database, builds an EXPLAIN statement or sends text on edit. Use an authorized, explicit plan action.
+The input is the **JSON array** returned by PostgreSQL [EXPLAIN (FORMAT JSON)](https://www.postgresql.org/docs/current/sql-explain.html),
+not console output or a results envelope. Do not use ANALYZE: it executes the statement.
+Sanitize results before transfer. Filter expressions and row values can contain private data.
+
+```csharp
+using EditorKit.Core;
+using EditorKit.Sql;
+
+var document = new EditorDocument("SELECT id FROM store.products p WHERE p.id > 42");
+var catalog = new SqlCatalog(SqlDialect.PostgreSql,
+    [new SqlTable("products", [new("id", "bigint")], "store")]);
+var basis = document.Snapshot;
+var estimatedJson = """
+    [{"Plan":{"Node Type":"Seq Scan","Relation Name":"products","Schema":"store","Alias":"p",
+              "Plan Rows":70,"Total Cost":14.50,"Filter":"(id > 42)"}}]
+    """;
+var plan = PostgresPlan.Parse(basis, catalog, estimatedJson);
+if (!plan.IsCurrent(document.Snapshot, catalog)) return;
+var language = SqlLanguage.Create(catalog, plan);
+var report = await language.Analyzer!.AnalyzeAsync(basis, CancellationToken.None);
+if (report.Diagnostics.Single().Code != "PG_FILTERED_SEQ_SCAN" || plan.Nodes[0].EstimatedRows != 70)
+    throw new InvalidOperationException();
+```
+
+- Capture both objects **before** requesting a plan. Check `IsCurrent` against the live snapshot
+  and active catalog on the UI thread before showing nodes or assigning the language. Reject a
+  superseded request even for the same snapshot. Replace the catalog instance when permissions,
+  parameter context, planner settings or connection change. A JSON plan cannot prove which text
+  produced it. Remove the old plan from both UI and validators on context changes.
+- `Nodes` is a preorder list, with depth starting at zero. Costs are cumulative planner units,
+  **not milliseconds**. Rows are estimated output per invocation, not rows examined. Costs and rows
+  can be absent. The parser retains operation and identifier labels, never the original JSON,
+  filter expression or bind values. Treat even the labels as private.
+- A filtered sequential scan for one known physical source gets an **information** marker on
+  its table name when alias, relation and any supplied schema match. No guessed column attribution,
+  automatic index suggestion or DDL. This marker is independent of `NO_INDEX_FOR_FILTER`.
+  Ambiguous or unsupported SQL can still have a viewable plan without inline markers.
+- The parser accepts one PostgreSQL estimate, up to 1 MiB UTF-8, 512 nodes and 32 levels.
+  Bound the host response **before** reading it into memory. Malformed or oversized plans and
+  detected execution statistics raise `FormatException`. Handle these separately from editor errors.
+  ClickHouse plans have a different structure and are not accepted.
+
 ## Extension points and verification
 
 Implement `ISignatureHelpProvider` or `ISymbolNavigationProvider` independently and attach via the
@@ -151,9 +203,9 @@ its **label**. Symbol ranges are relative to the requested **snapshot**. The con
 movement or replacement, and validates view, revision, selection and provider before display.
 `LanguageRevisionCache<T>` shares one weakly keyed parse across services; put optional expensive
 work outside its factory. These additional services are for the top-level language in this preview.
-There is no LSP transport, workspace rename or cross-file navigation yet.
+For external definitions, reference queries and rename previews see the [optional LSP adapter](lsp.md).
 
 Run the [standard verification](../README.md#verify). See [Roslyn tests](../tests/EditorKit.Tests/CSharpTests.cs),
 [SQL tests](../tests/EditorKit.Tests/SqlTests.cs) and [native service smoke](../samples/EditorKit.Playground/MainWindow.ServiceSmoke.cs).
 The desktop checks exercise C# navigation and signatures, stale responses, schema completion and validator output.
-Windows x64 and Ubuntu x64 via WSLg run binaries cross-built on macOS arm64. The WPF probe checks only Core.
+Windows x64 and Ubuntu x64 via WSLg run binaries cross-built on macOS arm64. See [native WPF and WinForms checks](stage-6.md) for Windows coverage.

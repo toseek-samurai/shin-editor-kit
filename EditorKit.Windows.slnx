@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EditorKit.Core/EditorKit.Core.csproj" />
+    <Project Path="src/EditorKit.Json/EditorKit.Json.csproj" />
+    <Project Path="src/EditorKit.Avalonia/EditorKit.Avalonia.csproj" />
+    <Project Path="src/EditorKit.Wpf/EditorKit.Wpf.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/EditorKit.WpfProbe/EditorKit.WpfProbe.csproj" />
+    <Project Path="samples/EditorKit.WinForms/EditorKit.WinForms.csproj" />
+  </Folder>
+</Solution>

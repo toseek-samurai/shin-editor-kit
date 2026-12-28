@@ -22,6 +22,12 @@ A host application owns workspaces and persistence. EditorKit provides editable 
 
 **Diagnostic**: A problem or advisory tied to a span of a specific revision.
 
+**Estimated plan**: A planner's proposed operations for a particular query and context. An estimate is neither a measured execution nor an index recommendation.
+
+**Language server session**: An explicitly shared set of buffers and a connection to a trusted server. Protocol versions belong to that session only.
+
+**Rename preview**: Unapplied changes grouped by known document URI and original snapshot. The host owns confirmation and any subsequent writes.
+
 **Completion**: A proposed replacement at the current insertion point. It may select an editable part of the inserted text.
 
 **Quick fix**: An explicit, named correction for a diagnostic. It may cover several parts of the document and must leave the document unchanged if it cannot be applied in full.

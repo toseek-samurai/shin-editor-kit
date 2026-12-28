@@ -9,7 +9,7 @@ namespace EditorKit.Avalonia;
 public sealed partial class CodeEditor
 {
     private const double MarkerWidth = 13;
-    private DiagnosticIndex? diagnostics;
+    private DiagnosticIndex? diagnostics => analysisState.Issues;
     private int focusedIssue = -1;
 
     /// <summary>Avalonia binding for <see cref="ShowInlineDiagnostics"/>.</summary>

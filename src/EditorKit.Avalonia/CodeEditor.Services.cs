@@ -29,7 +29,10 @@ public sealed partial class CodeEditor
         }, error => LanguageFailed?.Invoke(error));
     }
 
-    /// <summary>Navigate to the local definition, or cycle through references in this document.</summary>
+    /// <summary>Raised on the UI thread for a target outside this view. The host decides whether to navigate.</summary>
+    public event Action<DocumentLocation>? NavigationRequested;
+
+    /// <summary>Navigate locally or ask the host to show a different document.</summary>
     public void NavigateSymbol(bool nextReference = false)
     {
         ClosePopup();
@@ -38,36 +41,12 @@ public sealed partial class CodeEditor
         var snapshot = view.Document.Snapshot;
         var ranges = view.Selections;
         int offset = snapshot.GetOffset(view.Start);
-        navigationWorker.Submit(token => provider.GetTargetsAsync(snapshot, offset, token), targets =>
+        var query = nextReference ? SymbolQuery.References : SymbolQuery.Definition;
+        navigationWorker.Submit(token => provider.GetTargetsAsync(snapshot, offset, query, token), targets =>
         {
             if (!IsFocused || session != view || view.Document.Snapshot != snapshot ||
                 ranges != view.Selections || Language?.Navigation != provider) return;
-            var target = targets?.Definition;
-            if (nextReference)
-            {
-                target = null;
-                if (targets is { References.IsDefaultOrEmpty: false })
-                {
-                    target = targets.References[0];
-                    foreach (var reference in targets.References)
-                    {
-                        if (reference.Start <= offset || reference.Contains(offset)) continue;
-                        target = reference;
-                        break;
-                    }
-                }
-            }
-            if (target is { Length: > 0 } span && span.Fits(snapshot.Length))
-            {
-                var start = snapshot.GetPoint(span.Start);
-                var end = snapshot.GetPoint(span.End);
-                if (snapshot.GetOffset(start) == span.Start && snapshot.GetOffset(end) == span.End &&
-                    snapshot.Clamp(start) == start && snapshot.Clamp(end) == end)
-                {
-                    Select(start, end);
-                    return;
-                }
-            }
+            if (SymbolNavigation.TryNavigate(targets, snapshot, offset, nextReference, Select, NavigationRequested)) return;
             popup.ShowInfo(CaretRect, nextReference ? "No references in this document." : "No local definition.");
             InvalidateMeasure();
         }, error => LanguageFailed?.Invoke(error));

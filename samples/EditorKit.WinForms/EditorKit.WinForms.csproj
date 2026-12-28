@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <OutputType>WinExe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/SettingsSample.cs" Link="SettingsSample.cs" />
+    <ProjectReference Include="../../src/EditorKit.Wpf/EditorKit.Wpf.csproj" />
+    <ProjectReference Include="../../src/EditorKit.Avalonia/EditorKit.Avalonia.csproj" />
+    <ProjectReference Include="../../src/EditorKit.Json/EditorKit.Json.csproj" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Win32.Interoperability" />
+  </ItemGroup>
+</Project>
