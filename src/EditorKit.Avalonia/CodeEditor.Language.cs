@@ -88,7 +88,7 @@ public sealed partial class CodeEditor
             visual.ClearFolds();
             RefreshStyles();
         }
-        analysisState.Request(session?.Document, Language?.Analyzer, editing);
+        analysisState.Request(session?.Document, Language, editing);
     }
 
     private bool CanSuggest => IsFocused && IsEffectivelyEnabled;

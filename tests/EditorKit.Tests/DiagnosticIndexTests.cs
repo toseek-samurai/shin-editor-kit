@@ -9,6 +9,22 @@ public class DiagnosticIndexTests
         DiagnosticSeverity severity = DiagnosticSeverity.Error) => new(new(start, length), text, severity);
 
     [Fact]
+    public void Host_findings_belong_to_one_snapshot_and_keep_provider_fixes()
+    {
+        var snapshot = new EditorDocument("one two").Snapshot;
+        var original = Problem(4, 3, "Local") with { Fix = new QuickFix("Fix", snapshot) };
+        var first = Problem(0, 3, "Host");
+        var language = new EditorLanguage { AdditionalDiagnostics = new(snapshot, [first, Problem(4, 1, "Local")]) };
+        var token = TestContext.Current.CancellationToken;
+        var merged = language.IndexDiagnostics(snapshot, [original], token)!;
+        Assert.Equal([first, original], merged.Items.ToArray());
+        Assert.Same(original, merged.At(5));
+        Assert.Same(language.AdditionalDiagnostics, language.IndexDiagnostics(snapshot, [], token));
+        Assert.Null(language.IndexDiagnostics(new EditorDocument("one two").Snapshot, [], token));
+        Assert.Null(language.HighlightOnly().AdditionalDiagnostics);
+    }
+
+    [Fact]
     public void Preserves_provider_order_at_ties_and_excludes_invalid_entries()
     {
         var doc = new EditorDocument("aa\r\nbb");

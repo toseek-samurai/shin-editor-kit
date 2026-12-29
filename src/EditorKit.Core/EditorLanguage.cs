@@ -5,6 +5,26 @@ namespace EditorKit.Core;
 /// <summary>Capabilities scoped to one host context. Replace the instance to change context.</summary>
 public sealed record EditorLanguage(ILanguageAnalyzer? Analyzer = null, ICompletionProvider? Completion = null)
 {
+    /// <summary>Optional host findings for one exact snapshot. Desktop views combine these with
+    /// provider diagnostics, including late reports. Replace the language to update or clear them.</summary>
+    public DiagnosticIndex? AdditionalDiagnostics { get; init; }
+
+    /// <summary>Index a provider report for display, ignoring unrelated host revisions.
+    /// Provider entries take precedence for duplicate messages at the same offset.</summary>
+    public DiagnosticIndex? IndexDiagnostics(TextSnapshot snapshot, ImmutableArray<Diagnostic> diagnostics,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (AdditionalDiagnostics is { Items.Length: > 0 } extra && extra.Snapshot == snapshot)
+        {
+            if (diagnostics.IsDefaultOrEmpty) return extra;
+            diagnostics = [.. diagnostics.Concat(extra.Items).Where(d => d != null)
+                .DistinctBy(d => (d.Span.Start, d.Message, d.Severity))];
+        }
+        return diagnostics.IsDefaultOrEmpty ? null : new DiagnosticIndex(snapshot, diagnostics, cancellationToken);
+    }
+
     /// <summary>On-demand alternatives for the active range.</summary>
     public ICodeActionProvider? CodeActions { get; init; }
     /// <summary>Optional explicit formatting of a document or a complete selected fragment.</summary>

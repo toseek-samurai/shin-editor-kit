@@ -8,6 +8,7 @@ internal sealed class ViewAnalysis(Action<Action> dispatch)
 {
     private readonly LanguageWorker<(LanguageAnalysis Result, DiagnosticIndex? Issues)> worker = new();
     private IVersionedDiagnostics? reports;
+    private EditorLanguage? language;
     private EditorDocument? document;
 
     public LanguageAnalysis? Current { get; private set; }
@@ -15,10 +16,12 @@ internal sealed class ViewAnalysis(Action<Action> dispatch)
     public event Action<bool>? Changed;
     public event Action<Exception>? Failed;
 
-    public void Request(EditorDocument? source, ILanguageAnalyzer? analyzer, bool editing)
+    public void Request(EditorDocument? source, EditorLanguage? services, bool editing)
     {
         worker.Cancel();
         document = source;
+        language = services;
+        var analyzer = services?.Analyzer;
         var next = source is null ? null : analyzer as IVersionedDiagnostics;
         if (reports != next)
         {
@@ -30,17 +33,18 @@ internal sealed class ViewAnalysis(Action<Action> dispatch)
         bool cleared = Current is not null;
         Current = null;
         Issues = null;
-        if (source is not null && analyzer is not null)
+        if (source is not null && services != null && (analyzer != null || services.AdditionalDiagnostics != null))
         {
             var basis = source.Snapshot;
             worker.Submit(async token =>
             {
-                var result = await analyzer.AnalyzeAsync(basis, token).ConfigureAwait(false);
-                return (result, Index(basis, result, token));
+                var result = analyzer == null ? new LanguageAnalysis() :
+                    await analyzer.AnalyzeAsync(basis, token).ConfigureAwait(false);
+                return (result, services.IndexDiagnostics(basis, result.Diagnostics, token));
             }, pair => Publish(pair.Result, pair.Issues), error =>
             {
                 var failure = new LanguageAnalysis { Diagnostics = [new(default, "Language analysis failed.")] };
-                Publish(failure, Index(basis, failure, default));
+                Publish(failure, services.IndexDiagnostics(basis, failure.Diagnostics));
                 Failed?.Invoke(error);
             }, editing ? 30 : 0);
 
@@ -57,9 +61,6 @@ internal sealed class ViewAnalysis(Action<Action> dispatch)
         if (cleared) Changed?.Invoke(false);
     }
 
-    private static DiagnosticIndex? Index(TextSnapshot basis, LanguageAnalysis result, CancellationToken token) =>
-        result.Diagnostics.IsDefaultOrEmpty ? null : new(basis, result.Diagnostics, token);
-
     private void ReportChanged(TextSnapshot snapshot) => dispatch(() =>
     {
         if (RefreshReport(snapshot)) Changed?.Invoke(false);
@@ -70,7 +71,7 @@ internal sealed class ViewAnalysis(Action<Action> dispatch)
         if (document?.Snapshot != snapshot || reports is null || Current is not { } previous) return false;
         var items = reports.GetDiagnostics(snapshot);
         if (items.IsDefault || previous.HasDiagnosticReport && previous.Diagnostics == items) return false;
-        Issues = items.IsEmpty ? null : new DiagnosticIndex(snapshot, items);
+        Issues = language!.IndexDiagnostics(snapshot, items);
         Current = previous with { Diagnostics = Issues?.Items ?? [], HasDiagnosticReport = true };
         return true;
     }

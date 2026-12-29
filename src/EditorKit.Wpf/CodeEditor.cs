@@ -223,7 +223,7 @@ public sealed partial class CodeEditor : FrameworkElement
         visual.ClearFolds();
         UpdateViewport(RenderSize);
         layouts?.Discard();
-        analysisState.Request(session?.Document, LanguageServices?.Analyzer, false);
+        analysisState.Request(session?.Document, LanguageServices, false);
         InvalidateVisual();
     }
 
@@ -240,7 +240,7 @@ public sealed partial class CodeEditor : FrameworkElement
         visual.Edited(change);
         UpdateViewport(RenderSize, change);
         AutomationPeerForView?.Translate(change);
-        analysisState.Request(session.Document, LanguageServices?.Analyzer, true);
+        analysisState.Request(session.Document, LanguageServices, true);
         InvalidateVisual();
         NotifyAutomation(textChanged: true);
         SelectionChanged?.Invoke(this, EventArgs.Empty);

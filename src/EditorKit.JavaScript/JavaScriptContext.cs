@@ -111,6 +111,10 @@ public sealed class JavaScriptContext
     /// full validation. Supply a detached element; null means no JSON return contract.</summary>
     public JsonElement? OutputSchema { get; init; }
 
+    /// <summary>Inspect direct static accesses to host records. Only records explicitly marked
+    /// AdditionalProperties=false are complete enough for unknown-member diagnostics.</summary>
+    public bool CheckHostReferences { get; init; }
+
     private readonly JavaScriptContext? parent;
     private readonly FrozenDictionary<string, JavaScriptFunction> functions;
     private readonly FrozenDictionary<string, JavaScriptMember[]> members;

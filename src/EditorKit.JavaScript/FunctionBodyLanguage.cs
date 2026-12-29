@@ -21,13 +21,16 @@ internal sealed class FunctionBodyLanguage(JavaScriptContext context) :
         token.ThrowIfCancellationRequested();
         if (snapshot.Length > MaxLength) return new(new LanguageAnalysis
         {
-            Diagnostics = [new(default, "JavaScript analysis size limit reached.")]
+            Diagnostics = [new(default, "JavaScript analysis size limit reached.", DiagnosticSeverity.Information)
+                { Code = "js.limit" }]
         });
         List<SyntaxToken> colors = [];
         List<Diagnostic> issues = [];
+        var references = context.CheckHostReferences ? new HostReferences(context, snapshot, token) : null;
         var parser = new Parser(new ParserOptions
         {
             AllowReturnOutsideFunction = true, AllowAwaitOutsideFunction = true,
+            OnNode = references == null ? null : references.Observe,
             OnToken = (in Token t) =>
             {
                 token.ThrowIfCancellationRequested();
@@ -48,6 +51,7 @@ internal sealed class FunctionBodyLanguage(JavaScriptContext context) :
             var program = parser.ParseScript(snapshot.GetText());
             if (context.OutputSchema is { ValueKind: JsonValueKind.Object } schema && schema.EnumerateObject().Any())
                 JavaScriptReturns.Read(program, context, token)?.Check(schema, issues);
+            references?.Check(program, colors, issues);
         }
         catch (ParseErrorException error)
         {
@@ -167,7 +171,8 @@ internal sealed class FunctionBodyLanguage(JavaScriptContext context) :
         }
         if (site.Receiver is { Result: { } result, Member: var path })
             return result.Results.Where(m => m.Parent == path);
-        return site.Receiver is { } receiver ? context.Children(receiver.Member) : context.Children("").Concat(Keywords);
+        if (site.Receiver is { } receiver) return site.Shadowed(receiver.Member) ? [] : context.Children(receiver.Member);
+        return context.Children("").Where(m => !site.Shadowed(m.Path)).Concat(Keywords);
     }
 
     public ValueTask<SignatureHelp?> GetSignatureAsync(TextSnapshot snapshot, int offset, CancellationToken token)
@@ -187,6 +192,13 @@ internal sealed class FunctionBodyLanguage(JavaScriptContext context) :
         public int Argument;
         public bool ArgumentKey;
         public HashSet<string>? Keys;
+        public HashSet<string>? Locals;
+        public bool Shadowed(string path)
+        {
+            if (Locals == null) return false;
+            var end = path.AsSpan().IndexOfAny('.', '[');
+            return Locals.Contains(end < 0 ? path : path[..end]);
+        }
     }
 
     // Parse the prefix with a sentinel identifier: comments, literal text and unfinished
@@ -202,9 +214,14 @@ internal sealed class FunctionBodyLanguage(JavaScriptContext context) :
         var parser = new Parser(new ParserOptions
         {
             AllowReturnOutsideFunction = true, AllowAwaitOutsideFunction = true,
-            OnNode = (node, in _) =>
+            OnNode = (node, in info) =>
             {
                 bindings.Observe(node);
+                if (context.CheckHostReferences && node is Identifier && node.Start == prefix.Length)
+                {
+                    site.Locals = new(StringComparer.Ordinal);
+                    foreach (ref readonly var scope in info.ScopeStack) HostReferences.Collect(scope, site.Locals);
+                }
                 if (node is MemberExpression { Computed: false, Property: Identifier key } field &&
                     key.Start == prefix.Length)
                     site.Receiver = bindings.Value(field.Object);
@@ -260,7 +277,8 @@ internal sealed class FunctionBodyLanguage(JavaScriptContext context) :
             int start = before.Length;
             while (start > 0 && (JavaScriptContext.IsPart(before[start - 1]) || before[start - 1] == '.')) start--;
             if (start == before.Length || start > 0 && before[start - 1] is ']' or '?') return site;
-            site.Call = bindings.Function(before[start..].ToString());
+            var path = before[start..].ToString();
+            site.Call = site.Shadowed(path) ? null : bindings.Function(path);
             site.ArgumentKey = inner is { Delimiter: '{', ExpectKey: true };
             site.Keys = inner?.Keys;
             site.Argument = outer.Commas;

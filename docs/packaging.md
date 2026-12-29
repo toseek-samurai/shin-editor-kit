@@ -1,6 +1,6 @@
 # Package verification and release checklist
 
-EditorKit **1.0.0-rc.1** is a local release candidate. Results for the
+EditorKit **1.0.0-rc.2** is a local release candidate. Results for the
 [previous beta builds](beta.md) are not RC results. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
 a release, reserves an ID, requests publishing access or uploads to NuGet.
@@ -36,16 +36,16 @@ field still names HEAD. Never release such a build.
 ## API baseline
 
 For RC qualification compare **all nine libraries**, including WPF, to the
-unpublished beta.16 API. Prepare the reference set once from the frozen
+unpublished RC.1 API. Prepare the reference set once from the frozen
 revision, separate from the candidate. In a local shell without CI variables:
 
 ```sh
-git worktree add --detach artifacts/baseline-source 17d4512093b6d93b6f4aa65dcee4046d55c4d3db7422c3f707592f321fa8e878
+git worktree add --detach artifacts/baseline-source 889a196e536736958439a4d61684cd72276cc10ee475259eccfaad26d7999d8c
 cd artifacts/baseline-source
 dotnet run --project eng/Packages -c Release -- pack artifacts/baseline
 cd ../..
-dotnet run --project eng/Packages -c Release -- pack artifacts/rc.1 --baseline artifacts/baseline-source/artifacts/baseline --with-typescript
-dotnet run --project eng/Packages -c Release -- verify artifacts/rc.1 --with-typescript
+dotnet run --project eng/Packages -c Release -- pack artifacts/rc.2 --baseline artifacts/baseline-source/artifacts/baseline --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/rc.2 --with-typescript
 ```
 
 The baseline directory must contain exactly the nine package/symbol pairs and

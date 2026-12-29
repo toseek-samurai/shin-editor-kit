@@ -413,6 +413,6 @@ internal sealed class JavaScriptReturns(JavaScriptContext context, CancellationT
             var nested = Declared(site, function, child.Path, depth + 1);
             fields[child.Name] = nested with { Optional = !child.Required };
         }
-        return new(site, "object") { Fields = fields };
+        return new(site, "object") { Fields = fields, Open = member?.AdditionalProperties == true };
     }
 }

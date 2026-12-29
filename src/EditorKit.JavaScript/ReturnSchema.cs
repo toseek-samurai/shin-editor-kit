@@ -157,8 +157,8 @@ internal sealed class ReturnSchema(CancellationToken token)
         {
             foreach (var child in value.Items) Visit(child, item, root, path + "[]", issues, depth + 1);
         }
-        if (value.Fields is not { } fields || value.Open) return;
-        if (rule.TryGetProperty("required", out var required) && required.ValueKind == JsonValueKind.Array)
+        if (value.Fields is not { } fields) return;
+        if (!value.Open && rule.TryGetProperty("required", out var required) && required.ValueKind == JsonValueKind.Array)
         {
             foreach (var key in required.EnumerateArray())
             {

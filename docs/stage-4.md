@@ -14,9 +14,9 @@ Two optional host adapters reuse the [language SDK](stage-3.md). The editor stil
 Use the [local feed](stage-2.md#install-locally). Install only the adapters you need. These optional packages do not reference each other or Avalonia.
 
 ```xml
-<PackageReference Include="EditorKit.Markdown" Version="[1.0.0-rc.1]" />
-<PackageReference Include="EditorKit.JavaScript" Version="[1.0.0-rc.1]" />
-<PackageReference Include="EditorKit.Json" Version="[1.0.0-rc.1]" />
+<PackageReference Include="EditorKit.Markdown" Version="[1.0.0-rc.2]" />
+<PackageReference Include="EditorKit.JavaScript" Version="[1.0.0-rc.2]" />
+<PackageReference Include="EditorKit.Json" Version="[1.0.0-rc.2]" />
 ```
 
 ```csharp

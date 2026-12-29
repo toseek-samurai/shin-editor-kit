@@ -122,7 +122,10 @@ var shared = new JavaScriptContext(
     [new("store.find", "Product",
         [new("filter", [new("id", "number") { Required = true }], InitialValue: "request")],
         [new("name", "string"), new("tags", "array")], IsAsync: true)]);
-var current = new JavaScriptContext([new("request.id", "number")], parent: shared);
+var current = new JavaScriptContext([
+    new("request", "object") { AdditionalProperties = false },
+    new("request.id", "number", "Public item identifier")
+], parent: shared) { CheckHostReferences = true };
 var language = JavaScriptLanguage.CreateFunctionBody(current);
 ```
 
@@ -133,6 +136,15 @@ offers `name` and `tags`. A path like `items[].id` describes an array element.
 Use `new JavaScriptMember("session.labels", "string") { Key = "region-id" }`
 for a literal key. The editor generates bracket access instead of a subtraction.
 Only use trusted example source in `InitialValue`.
+
+`CheckHostReferences` opts into hover details and advisory diagnostics for
+direct member reads. Set `AdditionalProperties = false` **only** on records whose
+full set of keys is known. Omit it for truncated catalogs, dynamic maps or
+schemas with pattern keys. For example, `request.notice` is an unknown member
+(`js.member`), and `requst.id` is a likely host-name typo (`js.name`). A unique
+close spelling can offer a one-revision quick fix. The provider skips dynamic
+keys, shadowed names and writes. It is not a general unbound-variable lint pass.
+Checks use the function-body parse and never evaluate user code.
 
 For navigation call `current.CallAt(snapshot, offset, cancellationToken)` and
 map the returned function's path to a host object. Check document and context
@@ -219,8 +231,8 @@ return-type check, add the [optional runtime](packaging.md#optional-typescript-r
 alongside the JavaScript library. Pin both to the same candidate:
 
 ```xml
-<PackageReference Include="EditorKit.JavaScript" Version="[1.0.0-rc.1]" />
-<PackageReference Include="EditorKit.TypeScript.Runtime" Version="[1.0.0-rc.1]" />
+<PackageReference Include="EditorKit.JavaScript" Version="[1.0.0-rc.2]" />
+<PackageReference Include="EditorKit.TypeScript.Runtime" Version="[1.0.0-rc.2]" />
 ```
 
 Create the provider once on a background thread. The factory verifies the
@@ -375,6 +387,14 @@ Assign `new EditorLanguage(Completion: new EmptyLineCatalog("Luna"))` to the vie
 For a richer example, [Orbit](../samples/EditorKit.Orbit/OrbitLanguage.cs) combines both contracts. A workspace supplies a catalog, for example `OrbitLanguage.Create("Terra", "Luna", "Europa")`. Type `rou` on an empty line and accept the route template. In a route, `from` and `to` use stations, `mode` uses flight profiles and `speed` validates a positive decimal. The sample accepts one field per line and whole-line # comments. It does not execute programs. Limits: 4,096 lines, 4,096 units per line and 262,144 total units.
 
 ## Display diagnostics
+
+When a host validation step returns issues, keep the exact document snapshot
+used for that step. Set `language = language with { AdditionalDiagnostics =
+new DiagnosticIndex(snapshot, findings) }` and reassign the language to the view.
+Avalonia and WPF combine that index with local and asynchronous provider
+reports. An identical string in a different snapshot does not qualify.
+Set the property to null when the context changes, even if the text did not.
+Nonvisual consumers can use `language.IndexDiagnostics(snapshot, report.Diagnostics)`.
 
 For services with asynchronous reports inspect `Analysis?.HasDiagnosticReport == true` before
 interpreting an empty list. A provider implementing `IVersionedDiagnostics` can publish a bounded
