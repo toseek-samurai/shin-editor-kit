@@ -1,12 +1,13 @@
 # Package verification and release checklist
 
-EditorKit is in [local beta](beta.md). The [workflow](../.github/workflows/ci.yml) and the
+EditorKit **1.0.0-rc.1** is a local release candidate. Results for the
+[previous beta builds](beta.md) are not RC results. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
 a release, reserves an ID, requests publishing access or uploads to NuGet.
 
 ## Reproduce a candidate
 
-Use a Git checkout, a stable .NET 10 SDK and a desktop session. From the root:
+Use a clean Git checkout, a stable .NET 10 SDK and a desktop session. From the root:
 
 ```sh
 dotnet run --project eng/Packages -c Release -- pack
@@ -14,8 +15,11 @@ dotnet run --project eng/Packages -c Release -- inspect
 dotnet run --project eng/Packages -c Release -- verify
 ```
 
-- `pack` builds into fresh intermediates, runs SDK package validation, checks the
-  archives and writes `SHA256SUMS`. It needs an empty or missing output directory.
+- `pack` requires a clean checkout before and after building. HEAD, the packager's
+  build revision and any CI `GITHUB_SHA` must agree. Rebuild the tool after switching
+  revisions. It uses fresh intermediates, runs SDK package validation, checks the
+  archives and writes `SHA256SUMS`. Choose a new ignored directory or a path outside
+  the checkout. Never distribute a directory from a failed run.
   The default is `artifacts/candidate/`. For another run, append the same new
   directory to each command, for example `-- pack artifacts/try-2`.
 - `inspect` checks a complete existing set, including checksums, without installing
@@ -29,6 +33,34 @@ go to `artifacts/packages/`. That directory can contain older builds and is **no
 a candidate feed. A local pack may include uncommitted edits while the repository
 field still names HEAD. Never release such a build.
 
+## API baseline
+
+For RC qualification compare **all nine libraries**, including WPF, to the
+unpublished beta.16 API. Prepare the reference set once from the frozen
+revision, separate from the candidate. In a local shell without CI variables:
+
+```sh
+git worktree add --detach artifacts/baseline-source 17d4512093b6d93b6f4aa65dcee4046d55c4d3db7422c3f707592f321fa8e878
+cd artifacts/baseline-source
+dotnet run --project eng/Packages -c Release -- pack artifacts/baseline
+cd ../..
+dotnet run --project eng/Packages -c Release -- pack artifacts/rc.1 --baseline artifacts/baseline-source/artifacts/baseline --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/rc.1 --with-typescript
+```
+
+The baseline directory must contain exactly the nine package/symbol pairs and
+their manifest. A matching version alone is insufficient. The tool checks
+the pinned Git revision, contents and checksums before passing local archive
+paths to SDK ApiCompat. No lookup by unpublished package ID is involved.
+The CI producer checks out the baseline separately and only uploads the RC set.
+The two revision pins in the workflow and packager must be reviewed together.
+
+The SDK checks backward compatibility, including parameter names. This allows
+the assembly version to increase from 0.2 to 1.0. It does not guarantee source
+compatibility for every overload, binary binding in older hosts, or runtime
+behavior. Rebuild consumers. The asset-only runtime is verified separately.
+Packing without `--baseline` is a local packaging check, not RC qualification.
+
 ## Optional TypeScript runtime
 
 The default set remains nine library/symbol pairs. To also produce the
@@ -38,9 +70,9 @@ application is needed.
 
 ```sh
 dotnet run --project eng/Packages -c Release -- verify-runtime-inputs
-dotnet run --project eng/Packages -c Release -- pack artifacts/verified-0.2.0-beta.16 --with-typescript
-dotnet run --project eng/Packages -c Release -- inspect artifacts/verified-0.2.0-beta.16 --with-typescript
-dotnet run --project eng/Packages -c Release -- verify artifacts/verified-0.2.0-beta.16 --with-typescript
+dotnet run --project eng/Packages -c Release -- pack artifacts/runtime-test --with-typescript
+dotnet run --project eng/Packages -c Release -- inspect artifacts/runtime-test --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/runtime-test --with-typescript
 ```
 
 Only the [producer](../eng/Packages/TypeScriptAssets.cs) downloads upstream
@@ -77,7 +109,7 @@ the check or copy a hash from an untrusted installation.
 ## What CI checks
 
 Pull requests, pushes to main and manual runs use read-only repository permissions.
-The Ubuntu producer packs the portable solution, the additional WPF
+After preparing the API baseline, the Ubuntu producer packs the portable solution, the additional WPF
 project and the optional runtime once for the entire matrix.
 It retains one candidate artifact for seven days. The artifact exists **before**
 the matrix finishes; its existence does not imply success.
@@ -135,9 +167,11 @@ The ordinary sample hosts must not pick up the runtime.
 1. Confirm ownership and availability of **every** package ID and the intended NuGet
    account. A missing version list is not a reservation. Review the version, release
    notes, public surface, dependency licenses and any changes to bundled assets.
-2. Run [baseline API comparison](stage-6.md#verification-and-compatibility) against a previous trusted set,
-   when available. Unpublished baseline packages are not expected on a fresh runner.
-   Never substitute a similarly named public package. Review behavioral compatibility too.
+2. Run the [API comparison](#api-baseline), review behavioral compatibility and
+   exercise a real embedding application with the candidate packages. Complete the
+   [manual matrix](stage-6.md#input-and-accessibility), including East Asian IMEs,
+   Narrator, high contrast and physical display changes. Record OS, scales,
+   input methods, application revision and results without customer data.
 3. Require a reviewed, clean main revision and successful jobs for that exact SHA.
    Inspect the corresponding artifact on that checkout, including the packaged
    README and embedded sources. Never use PR artifacts, mixed directories or a rebuild

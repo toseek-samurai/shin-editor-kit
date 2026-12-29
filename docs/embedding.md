@@ -1,6 +1,6 @@
 # Embed EditorKit
 
-Start with [the local packages](stage-2.md#install-locally). This is a beta editor targeting .NET 10. Each package includes XML documentation for IDE completion. No account, registration, network or background process is required.
+Start with [the local packages](stage-2.md#install-locally). The editor targets .NET 10. Each library includes XML documentation for IDE completion. No account, registration, network or background process is required for basic editing.
 
 | Need | Reference | Responsibility |
 | --- | --- | --- |
@@ -219,8 +219,8 @@ return-type check, add the [optional runtime](packaging.md#optional-typescript-r
 alongside the JavaScript library. Pin both to the same candidate:
 
 ```xml
-<PackageReference Include="EditorKit.JavaScript" Version="[0.2.0-beta.16]" />
-<PackageReference Include="EditorKit.TypeScript.Runtime" Version="[0.2.0-beta.16]" />
+<PackageReference Include="EditorKit.JavaScript" Version="[1.0.0-rc.1]" />
+<PackageReference Include="EditorKit.TypeScript.Runtime" Version="[1.0.0-rc.1]" />
 ```
 
 Create the provider once on a background thread. The factory verifies the

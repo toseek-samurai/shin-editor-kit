@@ -2,6 +2,7 @@ using EditorKit.JavaScript;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Xml.Linq;
 
 namespace EditorKit.Packaging;
 
@@ -96,7 +97,7 @@ internal static class TypeScriptAssets
             string.Join("\n\n", contents));
     }
 
-    public static void Inspect(string file, string version)
+    public static XElement Inspect(string file, string version)
     {
         using var archive = ZipFile.OpenRead(file);
         const string target = "buildTransitive/EditorKit.TypeScript.Runtime.targets";
@@ -115,6 +116,7 @@ internal static class TypeScriptAssets
         using var installed = new StreamReader(archive.GetEntry(target)!.Open());
         if (installed.ReadToEnd().ReplaceLineEndings() != File.ReadAllText(Target).ReplaceLineEndings())
             throw new InvalidDataException("Unexpected runtime build target.");
+        return metadata;
     }
 
     public static string Executable(string rid) => rid == "win-x64" ? "node.exe" : "node";

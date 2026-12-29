@@ -25,8 +25,8 @@ Use the [local feed](stage-2.md#install-locally) in a separate application. A mi
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="EditorKit.Wpf" Version="0.2.0-beta.16" />
-    <PackageReference Include="EditorKit.Json" Version="0.2.0-beta.16" />
+    <PackageReference Include="EditorKit.Wpf" Version="[1.0.0-rc.1]" />
+    <PackageReference Include="EditorKit.Json" Version="[1.0.0-rc.1]" />
   </ItemGroup>
 </Project>
 ```
@@ -188,19 +188,8 @@ check, not a guarantee about the native heap or total process memory. It renders
 window contents into `artifacts/smoke`. The WinForms smoke edits in both toolkits and checks
 cross-view history. These are not system keyboard or assistive technology certification.
 
-Packing enables [SDK package validation](https://learn.microsoft.com/en-us/dotnet/fundamentals/apicompat/package-validation/baseline-version-validator)
-and checks parameter names. For a baseline comparison supply the **previous** trusted
-packages. These examples use the preview.13 packages retained in a separate `artifacts/verified-0.1.0-preview.13` folder. Use a different folder for new builds.
-Use a fresh intermediate directory per comparison so incremental outputs cannot mask a change.
-
-```sh
-dotnet pack EditorKit.slnx -c Release -p:PackageValidationBaselineVersion=0.1.0-preview.13 --source ./artifacts/verified-0.1.0-preview.13 --source "$HOME/.nuget/packages" --artifacts-path ./artifacts/check-portable-beta
-dotnet pack EditorKit.Windows.slnx -c Release -p:PackageValidationBaselineVersion=0.1.0-preview.13 --source ./artifacts/verified-0.1.0-preview.13 --source "$HOME/.nuget/packages" --artifacts-path ./artifacts/check-windows-beta
-```
-
-A clean checkout does not contain baseline binaries. This offline command also needs all
-external packages restored to the local cache. Do not use an unknown feed for an
-unpublished baseline. Ordinary builds and tests do not require old packages. The first
-WPF baseline is preview.10. Validate both solutions to include WPF as well as the portable libraries.
-Before release, also [test consumers from fresh caches](packaging.md) and check behavioral changes. Validation
-does not promise source or runtime stability. This prerelease does not establish a 1.0 contract.
+The [RC baseline comparison](packaging.md#api-baseline) covers the portable
+libraries and WPF in the same run. The SDK checks for breaking API changes,
+including parameter renames. Ordinary builds and tests do not require old
+packages. Also test fresh installs and the interaction matrix above: signature
+checks do not cover behavior, focus, composition, or UI Automation.

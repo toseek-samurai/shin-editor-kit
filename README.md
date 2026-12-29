@@ -97,7 +97,8 @@ dotnet run --project eng/Packages -c Release -- pack --with-typescript
 dotnet run --project eng/Packages -c Release -- verify --with-typescript
 ```
 
-Use an empty `artifacts/candidate/` (or pass a new directory to both commands).
+Use a clean checkout and an empty `artifacts/candidate/` (or pass a new directory to both commands).
+For RC qualification, also [compare against the pinned API baseline](docs/packaging.md#api-baseline) as CI does.
 Omit `--with-typescript` on both commands for just the nine library packages.
 The [optional runtime](docs/packaging.md#optional-typescript-runtime) lets an
 application [infer JavaScript return shapes](docs/embedding.md#optional-typescript-inference)
@@ -131,9 +132,11 @@ dotnet run --project samples/EditorKit.WinForms -c Release -- --smoke
 
 ## Project status
 
-The local **0.2.0-beta.16** build focuses on [extending the editor](docs/stage-7.md) and [cross-platform package verification](docs/packaging.md).
+**1.0.0-rc.1** is a local release candidate, not a NuGet.org release. It keeps the
+beta.16 editor API and adds [package and compatibility checks](docs/packaging.md).
 The control is custom-drawn, not a wrapper around a browser, TextBox or AvaloniaEdit.
-The latter is referenced **only** by the comparison project. The [beta qualification record](docs/beta.md) separates verified behavior from open checks. There is no stable public API or public package.
+The latter is referenced **only** by the comparison project. See [extension contracts](docs/stage-7.md),
+[beta evidence](docs/beta.md) and [remaining release checks](docs/packaging.md#before-a-future-publication).
 
 Start with the [document model](docs/stage-1.md) and [embeddable control](docs/stage-2.md).
 Explore [language services](docs/stage-5.md), [LSP sessions](docs/lsp.md) and

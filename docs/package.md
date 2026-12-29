@@ -9,7 +9,8 @@ Keep the complete `EditorKit-TypeScript` directory and notices when deploying.
 Redistributed files retain their upstream licenses.
 
 An embeddable editor for .NET desktop applications. Share one document between views
-without sharing their selections, scrolling or zoom. This is a beta API; it may change before 1.0.
+without sharing their selections, scrolling or zoom. This is a release candidate.
+Pin packages to the same exact version and rebuild your host when upgrading from beta.
 
 | Package | What it provides |
 | --- | --- |

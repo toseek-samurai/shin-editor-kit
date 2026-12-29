@@ -6,7 +6,7 @@ using System.Xml.Linq;
 
 namespace EditorKit.Packaging;
 
-internal sealed class PackageSet(string directory, string version, string? revision, bool includeRuntime)
+internal sealed class PackageSet(string directory, string version, string revision, bool includeRuntime)
 {
     // Portable PDB Embedded Source record, ECMA-335 extension used by Roslyn.
     private static readonly Guid EmbeddedSource = new("0E8A571B-6926-466E-B4AD-8AB04611F5FE");
@@ -31,6 +31,16 @@ internal sealed class PackageSet(string directory, string version, string? revis
     public IEnumerable<string> Ids => includeRuntime ? Dependencies.Keys.Append(TypeScriptAssets.Id) : Dependencies.Keys;
     public string Archive(string id) => Path.Combine(directory, $"{id}.{version}.nupkg");
 
+    public static string[] ApiBaseline(string path)
+    {
+        const string previousVersion = "0.2.0-beta.16";
+        const string previousRevision = "17d4512093b6d93b6f4aa65dcee4046d55c4d3db7422c3f707592f321fa8e878";
+        // Inspect the nine library pairs before giving their exact paths to ApiCompat.
+        // Never resolve an unpublished baseline by package name from a public feed.
+        new PackageSet(path, previousVersion, previousRevision, includeRuntime: false).Inspect(writeChecksums: false);
+        return [$"-p:EditorKitBaselineDirectory={path}", $"-p:EditorKitBaselineVersion={previousVersion}"];
+    }
+
     public void Inspect(bool writeChecksums)
     {
         var files = Dependencies.Keys.SelectMany(id => new[] { Archive(id), Path.ChangeExtension(Archive(id), ".snupkg") })
@@ -44,7 +54,8 @@ internal sealed class PackageSet(string directory, string version, string? revis
             throw new InvalidDataException($"Missing or unexpected candidate files: {string.Join(", ", actual)}");
 
         foreach (var (id, dependencies) in Dependencies) InspectPair(id, dependencies);
-        if (includeRuntime) TypeScriptAssets.Inspect(Archive(TypeScriptAssets.Id), version);
+        if (includeRuntime)
+            CheckOrigin(TypeScriptAssets.Inspect(Archive(TypeScriptAssets.Id), version), TypeScriptAssets.Id);
         var hashes = files.Select(path =>
         {
             using var file = File.OpenRead(path);
@@ -57,28 +68,34 @@ internal sealed class PackageSet(string directory, string version, string? revis
         Console.WriteLine($"Verified {Dependencies.Count} package/symbol pairs{runtime}, version {version} in {directory}");
     }
 
-    private void InspectPair(string id, string[] dependencies)
+    private void CheckOrigin(XElement metadata, string id)
     {
         const string repository = "https://github.com/toseek-samurai/shin-editor-kit";
+        var ns = metadata.Name.Namespace;
+        var source = metadata.Element(ns + "repository");
+        if (metadata.Element(ns + "projectUrl")?.Value != repository ||
+            (string?)source?.Attribute("type") != "git" ||
+            (string?)source.Attribute("url") != repository ||
+            (string?)source.Attribute("commit") != revision)
+            throw new InvalidDataException($"{id}: expected repository revision {revision}.");
+    }
+
+    private void InspectPair(string id, string[] dependencies)
+    {
         var tfm = id == "EditorKit.Wpf" ? "net10.0-windows7.0" : "net10.0";
         var stem = $"lib/{tfm}/{id}";
         using var package = ZipFile.OpenRead(Archive(id));
         using var symbols = ZipFile.OpenRead(Path.ChangeExtension(Archive(id), ".snupkg"));
         var metadata = CheckFiles(package, id, version, ["README.md", stem + ".dll", stem + ".xml"]);
-        CheckFiles(symbols, id, version, [stem + ".pdb"]);
+        CheckOrigin(metadata, id);
+        CheckOrigin(CheckFiles(symbols, id, version, [stem + ".pdb"]), id + ".snupkg");
         var ns = metadata.Name.Namespace;
-        var source = metadata.Element(ns + "repository");
-        var commit = (string?)source?.Attribute("commit");
         if (metadata.Element(ns + "license")?.Value != "Apache-2.0" ||
             metadata.Element(ns + "authors")?.Value != "EditorKit contributors" ||
             string.IsNullOrWhiteSpace(metadata.Element(ns + "description")?.Value) ||
             string.IsNullOrWhiteSpace(metadata.Element(ns + "tags")?.Value) ||
-            metadata.Element(ns + "readme")?.Value != "README.md" ||
-            metadata.Element(ns + "projectUrl")?.Value != repository ||
-            (string?)source?.Attribute("url") != repository ||
-            commit?.Length is not (40 or 64) || !commit.All(char.IsAsciiHexDigit) ||
-            (revision is not null && commit != revision))
-            throw new InvalidDataException($"{id}: incorrect package metadata or repository revision ({commit}).");
+            metadata.Element(ns + "readme")?.Value != "README.md")
+            throw new InvalidDataException($"{id}: incorrect package metadata.");
 
         var group = metadata.Element(ns + "dependencies")!.Elements(ns + "group").Single();
         var declared = group.Elements(ns + "dependency").ToArray();
@@ -88,7 +105,7 @@ internal sealed class PackageSet(string directory, string version, string? revis
             declared.Any(d => (string?)d.Attribute("id") == "EditorKit.Core" && (string?)d.Attribute("version") != version))
             throw new InvalidDataException($"{id}: unexpected framework or dependency graph.");
 
-        CheckSymbols(package, symbols, stem, commit.Length == 64);
+        CheckSymbols(package, symbols, stem, revision.Length == 64);
     }
 
     private static void CheckSymbols(ZipArchive package, ZipArchive symbols, string stem, bool requireSources)

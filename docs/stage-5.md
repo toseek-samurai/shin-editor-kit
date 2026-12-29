@@ -4,8 +4,8 @@
 Neither EditorKit.Core nor EditorKit.Avalonia depends on a compiler or a SQL parser.
 
 ```xml
-<PackageReference Include="EditorKit.CSharp" Version="0.2.0-beta.16" />
-<PackageReference Include="EditorKit.Sql" Version="0.2.0-beta.16" />
+<PackageReference Include="EditorKit.CSharp" Version="[1.0.0-rc.1]" />
+<PackageReference Include="EditorKit.Sql" Version="[1.0.0-rc.1]" />
 ```
 
 ## C# with Roslyn

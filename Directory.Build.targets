@@ -1,4 +1,13 @@
 <Project>
+  <PropertyGroup Condition="'$(EditorKitBaselineDirectory)' != '' and '$(IsPackable)' == 'true'">
+    <PackageValidationBaselinePath>$(EditorKitBaselineDirectory)/$(MSBuildProjectName).$(EditorKitBaselineVersion).nupkg</PackageValidationBaselinePath>
+  </PropertyGroup>
+  <Target Name="CheckEditorKitBaseline" BeforeTargets="RunPackageValidation"
+          Condition="'$(EditorKitBaselineDirectory)' != '' and '$(IsPackable)' == 'true'">
+    <Error Condition="!Exists('$(PackageValidationBaselinePath)')" Text="Missing baseline for $(MSBuildProjectName)." />
+    <Message Importance="high" Text="ApiCompat: $(MSBuildProjectName) vs $(EditorKitBaselineVersion)" />
+  </Target>
+
   <!-- The GitHub Source Link provider in SDK 10 rejects Git SHA-256 revision IDs.
        Keep the full revision in the assembly and package, never truncate it. -->
   <Target Name="SkipUnsupportedSourceLinkHash" AfterTargets="InitializeSourceControlInformation"
