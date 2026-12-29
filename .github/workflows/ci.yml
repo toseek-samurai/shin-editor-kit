@@ -33,7 +33,7 @@ jobs:
       - name: Check out the frozen RC.1 API
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: undefined
+          ref: 889a196e536736958439a4d61684cd72276cc10ee475259eccfaad26d7999d8c
           path: artifacts/baseline-source
           persist-credentials: false
       - name: Rebuild the unpublished library baseline
