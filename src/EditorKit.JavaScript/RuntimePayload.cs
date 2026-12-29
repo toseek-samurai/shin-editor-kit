@@ -8,17 +8,6 @@ internal static class RuntimePayload
 {
     public static string[] Platforms => ["osx-arm64", "linux-x64", "win-x64"];
 
-    public static void CheckInstalledNode(string rid, string fingerprint)
-    {
-        // Signing a macOS .app with codesign --force --deep --sign - replaces
-        // Node's embedded signature. Pin that exact output, never arbitrary signed
-        // executables. The producer and archive inspector still require upstream bytes.
-        if (rid == "osx-arm64" &&
-            fingerprint == "2b0429206e93d775d65eb4e0f9eb3e8e236f57c738b8f140b96b41e80842d365")
-            return;
-        Check(rid, fingerprint);
-    }
-
     public static void Check(string directory, string fingerprint)
     {
         string expected = directory switch

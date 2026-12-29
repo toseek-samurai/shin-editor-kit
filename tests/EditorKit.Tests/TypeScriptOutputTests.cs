@@ -36,6 +36,25 @@ public sealed class TypeScriptOutputTests
     }
 
     [Fact]
+    public void ChangedNodeIsRejectedBeforeStartingTheChecker()
+    {
+        var node = Path.Combine(AppContext.BaseDirectory, "EditorKit-TypeScript",
+            OperatingSystem.IsWindows() ? "node.exe" : "node");
+        var original = node + "." + Path.GetRandomFileName();
+        // Swap the directory entry in the disposable consumer, never write through a link.
+        File.Move(node, original);
+        try
+        {
+            using (File.Open(node, FileMode.CreateNew, FileAccess.Write)) { }
+            Assert.Throws<InvalidDataException>(() => TypeScriptRuntime.CreateProvider());
+        }
+        finally
+        {
+            File.Move(original, node, overwrite: true);
+        }
+    }
+
+    [Fact]
     public void UnexpectedDeclarationInvalidatesThePackagedRuntime()
     {
         // Only built in the disposable package consumer. Do not modify any restored file.

@@ -30,10 +30,10 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.4xx'
-      - name: Check out the frozen RC.1 API
+      - name: Check out the frozen RC.2 API
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 889a196e536736958439a4d61684cd72276cc10ee475259eccfaad26d7999d8c
+          ref: 0373d3d8125b38303c32f7986149a0b0ebbd16f25118ecf77c682552f0fcfb0f
           path: artifacts/baseline-source
           persist-credentials: false
       - name: Rebuild the unpublished library baseline

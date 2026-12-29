@@ -19,7 +19,7 @@ public static class TypeScriptRuntime
         string root = Path.Combine(AppContext.BaseDirectory, "EditorKit-TypeScript");
         string common = Path.Combine(root, "common");
         string node = OperatingSystem.IsWindows() ? "node.exe" : "node";
-        RuntimePayload.CheckInstalledNode(rid, RuntimePayload.Fingerprint(new[] { node, "Node-LICENSE.txt" }
+        RuntimePayload.Check(rid, RuntimePayload.Fingerprint(new[] { node, "Node-LICENSE.txt" }
             .Select(file => (file, (Func<Stream>)(() => File.OpenRead(Path.Combine(root, file)))))));
         RuntimePayload.Check("common", RuntimePayload.Fingerprint(common));
 

@@ -1,6 +1,6 @@
 # Package verification and release checklist
 
-EditorKit **1.0.0-rc.2** is a local release candidate. Results for the
+EditorKit **1.0.0-rc.3** is a local release candidate. Results for the
 [previous beta builds](beta.md) are not RC results. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
 a release, reserves an ID, requests publishing access or uploads to NuGet.
@@ -36,16 +36,16 @@ field still names HEAD. Never release such a build.
 ## API baseline
 
 For RC qualification compare **all nine libraries**, including WPF, to the
-unpublished RC.1 API. Prepare the reference set once from the frozen
+unpublished RC.2 API. Prepare the reference set once from the frozen
 revision, separate from the candidate. In a local shell without CI variables:
 
 ```sh
-git worktree add --detach artifacts/baseline-source 889a196e536736958439a4d61684cd72276cc10ee475259eccfaad26d7999d8c
+git worktree add --detach artifacts/baseline-source 0373d3d8125b38303c32f7986149a0b0ebbd16f25118ecf77c682552f0fcfb0f
 cd artifacts/baseline-source
 dotnet run --project eng/Packages -c Release -- pack artifacts/baseline
 cd ../..
-dotnet run --project eng/Packages -c Release -- pack artifacts/rc.2 --baseline artifacts/baseline-source/artifacts/baseline --with-typescript
-dotnet run --project eng/Packages -c Release -- verify artifacts/rc.2 --with-typescript
+dotnet run --project eng/Packages -c Release -- pack artifacts/rc.3 --baseline artifacts/baseline-source/artifacts/baseline --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/rc.3 --with-typescript
 ```
 
 The baseline directory must contain exactly the nine package/symbol pairs and
@@ -55,8 +55,7 @@ paths to SDK ApiCompat. No lookup by unpublished package ID is involved.
 The CI producer checks out the baseline separately and only uploads the RC set.
 The two revision pins in the workflow and packager must be reviewed together.
 
-The SDK checks backward compatibility, including parameter names. This allows
-the assembly version to increase from 0.2 to 1.0. It does not guarantee source
+The SDK checks backward compatibility, including parameter names. It does not guarantee source
 compatibility for every overload, binary binding in older hosts, or runtime
 behavior. Rebuild consumers. The asset-only runtime is verified separately.
 Packing without `--baseline` is a local packaging check, not RC qualification.
@@ -97,14 +96,17 @@ execute permissions when archiving and test the final installed app. The SDK
 rejects unrecognized payloads; it never installs a replacement or searches PATH.
 See [embedding](embedding.md#optional-typescript-inference) for both provider options.
 
-On macOS the hyphen in the directory name matters: a dotted directory under
-`Contents/MacOS` failed as an unrecognized nested bundle. Local ad hoc signing
-with `codesign --force --deep --sign -` rewrites Node. The factory permits the
-exact upstream fingerprint and one separately reviewed ad hoc fingerprint,
-including the license file. Input and archive checks accept only upstream
-bytes. The common files are checked identically in both cases. A different
-signing toolchain or identity needs its own qualification; do not disable
-the check or copy a hash from an untrusted installation.
+On macOS preserve the upstream Node signature. The installed factory accepts
+the same bytes as the producer, including the license file. Do not force a
+recursive re-sign of the bundle or add a toolchain-specific fingerprint.
+The [probe](../eng/Packages/Consumers.cs) keeps the app host in `Contents/MacOS`,
+Node in `Contents/Helpers` and managed files and declarations in `Contents/Resources`.
+Relative links within the bundle retain the published paths. The host signs
+the outer bundle, verifies it with `codesign --verify --deep --strict` and
+compares Node with the published executable before running inference.
+See [Apple TN2206](https://developer.apple.com/library/archive/technotes/tn2206/_index.html)
+on nested code and resource placement. This probe uses an ad hoc identity;
+it does not qualify Developer ID signing or notarization.
 
 ## What CI checks
 

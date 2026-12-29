@@ -25,8 +25,8 @@ Use the [local feed](stage-2.md#install-locally) in a separate application. A mi
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="EditorKit.Wpf" Version="[1.0.0-rc.2]" />
-    <PackageReference Include="EditorKit.Json" Version="[1.0.0-rc.2]" />
+    <PackageReference Include="EditorKit.Wpf" Version="[1.0.0-rc.3]" />
+    <PackageReference Include="EditorKit.Json" Version="[1.0.0-rc.3]" />
   </ItemGroup>
 </Project>
 ```

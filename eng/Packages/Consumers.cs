@@ -121,11 +121,26 @@ internal static class Consumers
         RunCheckerTests(published);
         if (!OperatingSystem.IsMacOS()) return;
 
-        // Exercise bundle discovery and the re-signed executable, not just dotnet publish.
+        // Keep native code in code slots. Managed files are sealed as resources;
+        // relative links preserve the published layout without relying on xattrs.
         var bundle = Path.Combine(root, "EditorKit Probe.app");
         var contents = Directory.CreateDirectory(Path.Combine(bundle, "Contents")).FullName;
-        var mac = Path.Combine(contents, "MacOS");
-        RunTool("/bin/cp", "-R", published, mac);
+        var mac = Directory.CreateDirectory(Path.Combine(contents, "MacOS")).FullName;
+        var helpers = Directory.CreateDirectory(Path.Combine(contents, "Helpers")).FullName;
+        var resources = Path.Combine(contents, "Resources");
+        RunTool("/bin/cp", "-R", published, resources);
+        File.Move(Path.Combine(resources, "EditorKit.Tests"), Path.Combine(mac, "EditorKit.Tests"));
+        var node = Path.Combine(resources, "EditorKit-TypeScript", "node");
+        File.Move(node, Path.Combine(helpers, "node"));
+        File.CreateSymbolicLink(node, "../../Helpers/node");
+        foreach (var path in Directory.GetFileSystemEntries(resources))
+        {
+            var name = Path.GetFileName(path);
+            var link = Path.Combine(mac, name);
+            var target = "../Resources/" + name;
+            if (Directory.Exists(path)) Directory.CreateSymbolicLink(link, target);
+            else File.CreateSymbolicLink(link, target);
+        }
         File.WriteAllText(Path.Combine(contents, "Info.plist"), """
             <?xml version="1.0" encoding="UTF-8"?>
             <plist version="1.0"><dict>
@@ -134,8 +149,9 @@ internal static class Consumers
               <key>CFBundlePackageType</key><string>APPL</string>
             </dict></plist>
             """);
-        RunTool("/usr/bin/codesign", "--force", "--deep", "--sign", "-", bundle);
+        RunTool("/usr/bin/codesign", "--force", "--sign", "-", bundle);
         RunTool("/usr/bin/codesign", "--verify", "--deep", "--strict", bundle);
+        RunTool("/usr/bin/cmp", Path.Combine(published, "EditorKit-TypeScript", "node"), node);
         RunCheckerTests(mac);
 
         static void RunTool(string path, params string[] arguments)
