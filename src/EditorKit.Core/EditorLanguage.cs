@@ -5,12 +5,37 @@ namespace EditorKit.Core;
 /// <summary>Capabilities scoped to one host context. Replace the instance to change context.</summary>
 public sealed record EditorLanguage(ILanguageAnalyzer? Analyzer = null, ICompletionProvider? Completion = null)
 {
+    /// <summary>On-demand alternatives for the active range.</summary>
+    public ICodeActionProvider? CodeActions { get; init; }
+    /// <summary>Optional explicit formatting of a document or a complete selected fragment.</summary>
+    public IEditorFormatter? Formatter { get; init; }
     /// <summary>Optional call information for the current argument.</summary>
     public ISignatureHelpProvider? Signatures { get; init; }
     /// <summary>Optional source navigation inside this revision or to another host document.</summary>
     public ISymbolNavigationProvider? Navigation { get; init; }
     /// <summary>Optional producer of proposed changes. Never applies edits or opens files.</summary>
     public IRenameProvider? Rename { get; init; }
+
+    /// <summary>Keep token colors only, without contextual hover, diagnostics or editing services.
+    /// Use for a comparison where live metadata does not describe either revision.</summary>
+    public EditorLanguage HighlightOnly() => Analyzer == null ? new() : new(new Highlighting(Analyzer));
+
+    private sealed class Highlighting(ILanguageAnalyzer source) : ILanguageAnalyzer
+    {
+        public async ValueTask<LanguageAnalysis> AnalyzeAsync(TextSnapshot snapshot, CancellationToken cancellationToken)
+        {
+            var analysis = await source.AnalyzeAsync(snapshot, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return new() { Tokens = [.. analysis.Tokens.Select(t => t with { Hover = null })] };
+        }
+    }
+}
+
+/// <summary>Propose local, explicit corrections. Never apply edits inside a provider.</summary>
+public interface ICodeActionProvider
+{
+    /// <summary>Read one captured range on a worker and return snapshot-bound proposals.</summary>
+    ValueTask<ImmutableArray<QuickFix>> GetActionsAsync(TextSnapshot snapshot, TextSpan range, CancellationToken cancellationToken);
 }
 
 /// <summary>Display text and optional emphasis range within that text, not the document.</summary>
@@ -160,6 +185,8 @@ public sealed record Diagnostic(TextSpan Span, string Message, DiagnosticSeverit
     public string? Code { get; init; }
     /// <summary>Optional explicit action. Do not retain after a revision or context change.</summary>
     public QuickFix? Fix { get; init; }
+    /// <summary>Other explicit alternatives for this diagnostic, applied one at a time.</summary>
+    public ImmutableArray<QuickFix> Alternatives { get; init; } = [];
 }
 
 /// <summary>A named, data-only correction for one revision. Never executes an extension callback.</summary>
@@ -239,12 +266,23 @@ public sealed record LanguageAnalysis
 
 /// <summary>Replacement in the requested revision; the optional editable stop is relative to InsertText.</summary>
 public sealed record CompletionItem(string Label, TextSpan Replacement, string InsertText,
-    string? Detail = null, string? Description = null, TextSpan? Placeholder = null);
+    string? Detail = null, string? Description = null, TextSpan? Placeholder = null)
+{
+    /// <summary>Editable stops after Placeholder, relative to InsertText and in increasing text order.</summary>
+    public ImmutableArray<TextSpan> AdditionalStops { get; init; } = [];
+
+    /// <summary>Optional disjoint changes to this same revision, for example an import.</summary>
+    public ImmutableArray<TextEdit> AdditionalEdits { get; init; } = [];
+}
 
 /// <summary>The revision and absolute UTF-16 insertion position captured for one request.</summary>
 public sealed record CompletionRequest(TextSnapshot Snapshot, int Offset)
 {
-    /// <summary>Replace only at the original caret and revision. Reject invalid editable stops, including CRLF splits.</summary>
+    /// <summary>True for a completion command, false for typing or an unspecified caller.
+    /// Providers can reserve expensive lookups for deliberate requests.</summary>
+    public bool IsExplicit { get; init; }
+
+    /// <summary>Commit a suggestion atomically. Reject stale, ambiguous or invalid edits and snippet stops.</summary>
     public bool TryApply(EditorSession view, CompletionItem item)
     {
         var doc = view.Document;
@@ -252,17 +290,35 @@ public sealed record CompletionRequest(TextSnapshot Snapshot, int Offset)
         if (doc.IsReadOnly || view.Selections.Length != 1 || view.HasSelection ||
             Snapshot != doc.Snapshot || Snapshot.GetOffset(view.Caret) != Offset ||
             !range.IsEditableIn(Snapshot) || Offset < range.Start || Offset > range.End ||
-            item.Placeholder is { } stop && !stop.Fits(item.InsertText.Length))
-            return false;
+            item.InsertText is null || item.AdditionalStops.IsDefault || item.AdditionalEdits.IsDefault ||
+            item.AdditionalStops.Length > 63 || item.AdditionalEdits.Length > 256 ||
+            item.Placeholder is null && !item.AdditionalStops.IsEmpty) return false;
 
-        var start = Snapshot.GetPoint(range.Start);
-        var end = Snapshot.GetPoint(range.End);
-        var selection = item.Placeholder ?? new TextSpan(item.InsertText.Length, 0);
-        var absolute = new TextSpan(range.Start + selection.Start, selection.Length);
-        if (!doc.TryApplySuggestion(Snapshot, [new(start, end, item.InsertText)], absolute)) return false;
-        var after = doc.Snapshot;
-        view.Select(after.GetPoint(range.Start + selection.Start, AnchorAffinity.After),
-                    after.GetPoint(range.Start + selection.End, AnchorAffinity.After));
+        var edits = new TextEdit[1 + item.AdditionalEdits.Length];
+        edits[0] = new(Snapshot.GetPoint(range.Start), Snapshot.GetPoint(range.End), item.InsertText);
+        long insertAt = range.Start;
+        for (int i = 0; i < item.AdditionalEdits.Length; i++)
+        {
+            var edit = edits[i + 1] = item.AdditionalEdits[i];
+            if (edit.Text is null || Snapshot.Clamp(edit.Start) != edit.Start || Snapshot.Clamp(edit.End) != edit.End ||
+                edit.End.CompareTo(edit.Start) < 0) return false;
+            if (edit.Start.CompareTo(edits[0].Start) < 0)
+            {
+                if (edit.End.CompareTo(edits[0].Start) > 0) return false;
+                insertAt += edit.Text.Length - (Snapshot.GetOffset(edit.End) - Snapshot.GetOffset(edit.Start));
+            }
+        }
+        if (insertAt < 0 || insertAt + item.InsertText.Length > int.MaxValue) return false;
+        var stops = new TextSpan[1 + item.AdditionalStops.Length];
+        for (int i = 0; i < stops.Length; i++)
+        {
+            var stop = i == 0 ? item.Placeholder ?? new TextSpan(item.InsertText.Length, 0) : item.AdditionalStops[i - 1];
+            if (!stop.Fits(item.InsertText.Length)) return false;
+            stops[i] = new((int)insertAt + stop.Start, stop.Length);
+            if (i > 0 && (stops[i - 1].End > stops[i].Start || stops[i - 1].Start == stops[i].Start)) return false;
+        }
+        if (!doc.TryApplySuggestion(Snapshot, edits, stops)) return false;
+        view.BeginSnippet(stops);
         return true;
     }
 }

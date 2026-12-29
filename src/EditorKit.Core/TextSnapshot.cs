@@ -106,6 +106,14 @@ public sealed class TextSnapshot
     /// <summary>Materialize the full text. Prefer slices for interactive work on large documents.</summary>
     public string GetText() => Root.Slice(0, Length);
 
+    /// <summary>Copy exactly destination.Length UTF-16 units from an absolute offset, including line endings.</summary>
+    public void CopyTo(int offset, Span<char> destination)
+    {
+        if ((uint)offset > Length) throw new ArgumentOutOfRangeException(nameof(offset));
+        if (destination.Length > Length - offset) throw new ArgumentOutOfRangeException(nameof(destination));
+        if (!destination.IsEmpty) Root.CopyTo(offset, destination);
+    }
+
     /// <summary>Read the half-open range, preserving the original line endings.</summary>
     public string GetText(TextPoint start, TextPoint end)
     {

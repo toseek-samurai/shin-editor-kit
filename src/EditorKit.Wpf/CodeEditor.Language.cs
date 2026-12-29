@@ -10,7 +10,6 @@ namespace EditorKit.Wpf;
 
 public sealed partial class CodeEditor
 {
-    private readonly LanguageWorker<ImmutableArray<CompletionItem>> completionWorker = new();
     private readonly LanguageWorker<SignatureHelp?> signatureWorker = new();
     private readonly LanguageWorker<SymbolTargets?> navigationWorker = new();
     private readonly Border popup = new()
@@ -20,7 +19,6 @@ public sealed partial class CodeEditor
     };
     private DiagnosticIndex? diagnostics => analysisState.Issues;
     private int focusedIssue = -1;
-    private CompletionRequest? completion;
     private ImmutableArray<CompletionItem> suggestions = [];
     private int selected;
     private QuickFix? fix;
@@ -69,42 +67,40 @@ public sealed partial class CodeEditor
         if (i < 0) return false;
         session.MoveTo(index.Snapshot.GetPoint(index.Items[i].Span.Start));
         Reveal(issue: i);
-        if (diagnostics == index && !ShowQuickFix()) ShowHover();
+        if (diagnostics == index && (DiagnosticAtCaret?.Fix is null || !ShowQuickFix())) ShowHover();
         return true;
     }
 
-    /// <summary>Ask for suggestions for a single empty selection. Results are never inserted automatically.</summary>
-    public void ShowCompletions()
+    private bool CanSuggest => IsEnabled;
+
+    private void PresentSuggestions(ImmutableArray<CompletionItem> items)
     {
-        ClosePopup();
-        if (IsComposing || session is not { Selections.Length: 1, HasSelection: false } view ||
-            IsReadOnly || LanguageServices?.Completion is not { } provider) return;
-        var snapshot = view.Document.Snapshot;
-        var request = new CompletionRequest(snapshot, snapshot.GetOffset(Caret));
-        completion = request;
-        completionWorker.Submit(token => provider.CompleteAsync(request, token), items =>
+        if (suggestions.IsEmpty) selected = 0;
+        suggestions = items;
+        InvalidateVisual();
+        DrawSuggestions();
+    }
+
+    private void PresentFixes(ImmutableArray<QuickFix> actions)
+    {
+        selected = 0;
+        DrawFixes(actions);
+    }
+
+    private void DrawFixes(ImmutableArray<QuickFix> actions)
+    {
+        fix = actions[selected];
+        var stack = new StackPanel { Children = { Caption(DiagnosticAtCaret?.Message ?? "Quick fixes", Colors.Ink) } };
+        for (int i = 0; i < actions.Length; i++)
         {
-            if (!ReferenceEquals(request, completion) || session != view || snapshot != view.Document.Snapshot ||
-                view.Selections.Length != 1 || view.HasSelection || snapshot.GetOffset(Caret) != request.Offset ||
-                LanguageServices?.Completion != provider || items.IsDefaultOrEmpty) return;
-            suggestions = items;
-            selected = 0;
-            DrawSuggestions();
-        }, ReportFailure);
-    }
-
-    /// <summary>Show the current version-bound correction for explicit acceptance.</summary>
-    public bool ShowQuickFix()
-    {
-        ClosePopup();
-        if (IsComposing || IsReadOnly || Selections.Length != 1 || DiagnosticAtCaret is not { Fix: { } proposal } problem ||
-            proposal.Snapshot != Document?.Snapshot) return false;
-        fix = proposal;
-        var details = Caption(proposal.Title, Colors.Accent);
-        details.Cursor = Cursors.Hand;
-        details.MouseLeftButtonDown += (_, e) => { e.Handled = true; Accept(); };
-        Present(new StackPanel { Children = { Caption(problem.Message, Colors.Ink), details } });
-        return true;
+            var action = actions[i];
+            var caption = Caption(action.Title, Colors.Accent);
+            caption.Background = i == selected ? Colors.Selection : Brushes.Transparent;
+            caption.Cursor = Cursors.Hand;
+            caption.MouseLeftButtonDown += (_, e) => { fix = action; e.Handled = true; Accept(); };
+            stack.Children.Add(caption);
+        }
+        Present(stack);
     }
 
     /// <summary>Display the current issue or the provider's plain text documentation.</summary>
@@ -188,8 +184,8 @@ public sealed partial class CodeEditor
 
     private void Present(UIElement content)
     {
-        popup.Background = Colors.Active;
-        popup.BorderBrush = Colors.Muted;
+        popup.Background = Colors.Surface;
+        popup.BorderBrush = Colors.Edge;
         popup.Child = content;
         popup.Visibility = Visibility.Visible;
         InvalidateMeasure();
@@ -206,13 +202,11 @@ public sealed partial class CodeEditor
 
     private void ClosePopup()
     {
-        completionWorker.Cancel();
-        navigationWorker.Cancel();
-        signatureWorker.Cancel();
+        if (IsCompletionOpen) InvalidateVisual();
+        CancelRequests();
         popup.Visibility = Visibility.Collapsed;
         popup.Child = null;
         suggestions = [];
-        completion = null;
         fix = null;
         IsSignatureHelpOpen = false;
     }
@@ -222,30 +216,28 @@ public sealed partial class CodeEditor
         if (session is not { } view) return;
         var request = completion;
         var chosen = IsCompletionOpen ? suggestions[selected] : null;
-        var action = fix;
+        var action = fix is not null && QuickFixesAtCaret.Contains(fix) ? fix : null;
         ClosePopup();
         if (chosen is not null) request?.TryApply(view, chosen);
-        else if (action is not null && action == DiagnosticAtCaret?.Fix) action.TryApply(view.Document);
+        else action?.TryApply(view.Document);
         Reveal();
     }
 
-    private bool LanguageKey(Key key, bool control, bool shift)
+    private bool PopupKey(Key key)
     {
-        if (!control && key == Key.Escape && (popup.IsVisible || completionWorker.IsBusy ||
-            signatureWorker.IsBusy || navigationWorker.IsBusy)) ClosePopup();
-        else if (!control && (IsCompletionOpen || IsQuickFixOpen) && key is Key.Enter or Key.Tab) Accept();
-        else if (!control && IsCompletionOpen && key is Key.Up or Key.Down)
+        if (key == Key.Escape && (popup.IsVisible || completionWorker.IsBusy ||
+            signatureWorker.IsBusy || navigationWorker.IsBusy || formatWorker.IsBusy || actionWorker.IsBusy)) ClosePopup();
+        else if ((IsCompletionOpen || IsQuickFixOpen) && key is Key.Enter or Key.Tab) Accept();
+        else if (IsQuickFixOpen && key is Key.Up or Key.Down && QuickFixesAtCaret is { Length: > 1 } actions)
+        {
+            selected = (selected + actions.Length + (key == Key.Down ? 1 : -1)) % actions.Length;
+            DrawFixes(actions);
+        }
+        else if (IsCompletionOpen && key is Key.Up or Key.Down)
         {
             selected = (selected + suggestions.Length + (key == Key.Down ? 1 : -1)) % suggestions.Length;
             DrawSuggestions();
         }
-        else if (control && shift && key == Key.Space && LanguageServices?.Signatures is not null) ShowSignatureHelp();
-        else if (control && !shift && key == Key.Space && LanguageServices?.Completion is not null) ShowCompletions();
-        else if (control && key == Key.OemPeriod) return ShowQuickFix();
-        else if (control && key == Key.M) return ToggleFold(Caret.Line);
-        else if (!control && key == Key.F1) return ShowHover();
-        else if (!control && key == Key.F8) return GoToNextDiagnostic(shift);
-        else if (!control && key == Key.F12 && LanguageServices?.Navigation is not null) NavigateSymbol(shift);
         else return false;
         return true;
     }

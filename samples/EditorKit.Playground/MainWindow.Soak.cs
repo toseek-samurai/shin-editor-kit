@@ -115,7 +115,7 @@ public sealed partial class MainWindow
 
         async Task Report(string phase, int cycles)
         {
-            long managed = await Task.Run(() => GC.GetTotalMemory(true), cancellation);
+            long managed = await Task.Run(RetainedHeapBytes, cancellation);
             using var process = Process.GetCurrentProcess();
             int edits = costs.Count + cycles; // Each cycle also commits one IME edit.
             int alive = discarded.Count(d => d.IsAlive);

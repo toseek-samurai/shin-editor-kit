@@ -6,9 +6,18 @@ using Kind = EditorKit.Core.TokenKind;
 
 namespace EditorKit.JavaScript;
 
-/// <summary>JavaScript modules with one explicitly registered template tag. Parses text only.</summary>
+/// <summary>JavaScript modules with tagged templates or host-defined function bodies. Parses text only.</summary>
 public static class JavaScriptLanguage
 {
+    /// <summary>Parse an async function body with top-level return and await. Provides highlighting,
+    /// syntax diagnostics, static host member completion and positional signature help. No runtime or I/O.</summary>
+    public static EditorLanguage CreateFunctionBody(JavaScriptContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var provider = new FunctionBodyLanguage(context);
+        return new(provider, provider) { Signatures = provider };
+    }
+
     /// <summary>Inject a provider into a bare tag such as sql. Expressions remain JavaScript;
     /// a question mark represents each interpolation in the embedded text.</summary>
     public static EditorLanguage Create(string tag, EditorLanguage language)

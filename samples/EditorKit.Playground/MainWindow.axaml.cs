@@ -107,6 +107,7 @@ public sealed partial class MainWindow : Window
 
     private void BindPane(CodeEditor view, Button up, Button down, Button zoom, Button top, Button bottom)
     {
+        BindEditorMenu(view);
         void Resize(double size)
         {
             view.FontSize = Math.Clamp(size, 9, 30);
@@ -130,6 +131,32 @@ public sealed partial class MainWindow : Window
         view.SelectionChanged += (_, _) => { if (active == view) UpdateChrome(); };
         view.AnalysisChanged += (_, _) => { if (active == view) RefreshIssues(); };
         view.NavigationRequested += NavigateToSample;
+    }
+
+    private static void BindEditorMenu(CodeEditor view)
+    {
+        var menu = view.ContextMenu = new ContextMenu();
+        var pairs = new MenuItem { Header = "Pair brackets", ToggleType = MenuItemToggleType.CheckBox };
+        pairs.Click += (_, _) => view.AutoPairBrackets = pairs.IsChecked;
+        menu.Items.Add(pairs);
+        menu.Items.Add(new Separator());
+        Add("Cut", EditorCommand.Cut, () => !view.IsReadOnly && view.Selections.Any(s => s.Anchor != s.Caret));
+        Add("Copy", EditorCommand.Copy, () => view.Selections.Any(s => s.Anchor != s.Caret));
+        Add("Paste", EditorCommand.Paste, () => !view.IsReadOnly);
+        Add("Select all", EditorCommand.SelectAll, () => view.Document?.Length > 0);
+        menu.Items.Add(new Separator());
+        Add("Format", EditorCommand.Format, () => !view.IsReadOnly && view.Language?.Formatter is not null &&
+            view.Selections.Length == 1);
+        Add("Quick fix", EditorCommand.QuickFix, () => !view.IsReadOnly &&
+            (!view.QuickFixesAtCaret.IsEmpty || view.Language?.CodeActions is not null));
+
+        void Add(string title, EditorCommand command, Func<bool> enabled)
+        {
+            var item = new MenuItem { Header = title };
+            menu.Opening += (_, _) => item.IsEnabled = enabled();
+            item.Click += (_, _) => Dispatcher.UIThread.Post(() => { view.Focus(); view.TryExecute(command); });
+            menu.Items.Add(item);
+        }
     }
 
     private bool IsPinned => ViewB.Document?.IsReadOnly == true;
@@ -252,7 +279,7 @@ public sealed partial class MainWindow : Window
         Language.Text = child is null ? current.Language : $"{current.Language} / {child.ToUpperInvariant()}";
         CompleteButton.IsVisible = active.Language?.Completion is not null;
         CompleteButton.IsEnabled = !active.IsReadOnly && active.Selections.Length == 1;
-        FixButton.IsVisible = active.QuickFixAtCaret is not null;
+        FixButton.IsVisible = !active.QuickFixesAtCaret.IsEmpty;
         IssuesButton.IsVisible = active.Language?.Analyzer is not null && active.Analysis?.HasDiagnosticReport != false;
         InlineButton.IsVisible = IssuesButton.IsVisible;
         InlineButton.Classes.Set("current", active.ShowInlineDiagnostics);

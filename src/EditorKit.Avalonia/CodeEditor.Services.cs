@@ -1,4 +1,3 @@
-using Avalonia.Input;
 using EditorKit.Core;
 
 namespace EditorKit.Avalonia;
@@ -50,22 +49,5 @@ public sealed partial class CodeEditor
             popup.ShowInfo(CaretRect, nextReference ? "No references in this document." : "No local definition.");
             InvalidateMeasure();
         }, error => LanguageFailed?.Invoke(error));
-    }
-
-    private bool ServiceKey(KeyEventArgs e)
-    {
-        if (e.Key == Key.F12 && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift &&
-            Language?.Navigation is not null)
-        {
-            NavigateSymbol(e.KeyModifiers == KeyModifiers.Shift);
-            return true;
-        }
-        if (e.Key == Key.Space && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) &&
-            Language?.Signatures is not null)
-        {
-            ShowSignatureHelp();
-            return true;
-        }
-        return false;
     }
 }

@@ -110,3 +110,76 @@ retained synthetic samples and measurement buffers. None of the 100 replaced doc
 was reachable at the end. The check is not a native heap profiler or proof of zero leaks.
 On Windows, the [WPF lifetime check](../samples/EditorKit.WpfProbe/Smoke.cs) separately
 keeps one document alive while removing 100 transient views.
+
+### Subsequent endurance checks
+
+macOS arm64, Release. The longer control used the previous build. The development
+check used the new command and rendering code before the separate streaming input probe.
+These historical checks reported GC.GetTotalMemory after collection. They are different
+durations, not an A/B comparison, and use a different metric than the updated probes below.
+
+| Local build | Time | Cycles | Edits | Input p95 | Heap warm / end | Working set warm / end | Live replaced documents |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| preview.12 | 1,800.6 s | 3,072 | 39,936 | 1.351 ms | 49.2 / 49.7 MiB | 250.2 / 174.2 MiB | 0 / 100 |
+| preview.13 development | 300.6 s | 532 | 6,916 | 0.572 ms | 49.4 / 49.4 MiB | 251.1 / 217.9 MiB | 0 / 100 |
+
+The final local preview.13 build ran a shorter cross-check with `--soak-seconds 90` and
+the occupied-heap metric below. It completed 157 cycles and 2,041 edits in 90.5 s, with
+1.214 ms input p95, 63 peak row layouts and zero of 100 replaced documents alive.
+Occupied managed memory was 22.5 MiB after warm-up and at the end. RSS went from
+247.0 to 263.1 MiB.
+
+The subsequent **30-minute** macOS arm64 run used the same Release editor code before
+the local beta version change. Run with `--soak-seconds 1800`. It finished in 1,800.2 s:
+3,213 cycles, 41,769 edits, input p95 0.545 ms, at most 63 cached rows across two
+views. All 100 closed document references were dead at the first minute and at the end.
+Occupied heap after collection: 22.5 MiB warm, 23.0 MiB maximum sampled, 23.0 MiB final.
+RSS: 243.3 MiB warm, 271.4 MiB maximum sampled, 185.6 MiB final. This was an editor
+workload, not a long run of an embedding application or an external language server.
+
+## Large files
+
+```sh
+dotnet run --project samples/EditorKit.Playground -c Release -- --large-smoke
+```
+
+The [streaming probe](../samples/EditorKit.Playground/MainWindow.Large.cs) generates repeated
+mixed-script lines with tabs and LF, 128 bytes per line if encoded as UTF-8. It reads decoded
+characters from a synthetic reader, not the disk. Each size gets two independent Avalonia
+viewports with wrapping and language analysis off. After five warm-up iterations it records
+100 routed edits at different lines. The peer undoes each edit and checks the saved state.
+Each buffer must be collectible after detaching both views.
+
+Release development runs on macOS arm64, Windows 11 x64 and Ubuntu x64 via WSLg.
+Windows and WSLg ran on the same PC, with different display paths. Durations are in milliseconds;
+memory is in MiB. This is not a platform ranking.
+
+| Host | UTF-8 equivalent | Lines | Build | First draw | Handler p95 | Draw p95 | Draw > 32 ms | Heap delta with two views | RSS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| macOS | 1 MiB | 8,193 | 1.80 | 35.68 | 0.371 | 17.36 | 0 | 5.4 | 204.6 |
+| macOS | 10 MiB | 81,921 | 30.39 | 9.77 | 0.245 | 9.63 | 0 | 23.2 | 227.4 |
+| macOS | 50 MiB | 409,601 | 78.58 | 2.42 | 0.137 | 10.13 | 0 | 114.0 | 323.4 |
+| Windows | 1 MiB | 8,193 | 1.90 | 45.20 | 0.920 | 28.64 | 0 | 5.1 | 168.0 |
+| Windows | 10 MiB | 81,921 | 26.20 | 15.02 | 0.978 | 21.25 | 0 | 23.2 | 184.8 |
+| Windows | 50 MiB | 409,601 | 225.52 | 3.45 | 0.244 | 6.48 | 0 | 113.9 | 286.0 |
+| WSLg | 1 MiB | 8,193 | 1.19 | 51.03 | 0.600 | 20.26 | 0 | 5.1 | 213.2 |
+| WSLg | 10 MiB | 81,921 | 20.30 | 11.97 | 0.589 | 21.15 | 0 | 23.5 | 237.2 |
+| WSLg | 50 MiB | 409,601 | 158.93 | 2.48 | 0.153 | 19.65 | 0 | 114.3 | 338.4 |
+
+Build includes generating the input and constructing the document. First draw starts when
+attaching the built document. Draw measures from dispatch until the active editor finishes
+CPU Render, not GPU presentation or a physical display frame. Sizes are tested in sequence,
+so cache warm-up and frame timing differ. The views retained at most 57 row layouts combined.
+All three hosts released each tested document after both views were detached.
+
+Heap delta uses `HeapSizeBytes - FragmentedBytes` from the last full blocking collection,
+relative to the baseline immediately before generating each sample in the same process.
+Only the probes force collections. RSS is absolute, not incremental or peak. On all three hosts
+the delta before attaching either view was 113.5 MiB for 50 MiB of input. Do not extrapolate
+to wrapped text, large schemas or external language services.
+
+In a separate macOS console probe on .NET 10.0.16, eliminating the intermediate chunk strings
+during the 50 MiB read reduced total managed allocations from 208.89 to 115.86 MiB. Occupied
+heap after compaction was 113.58 MiB in both cases. In that process `GC.GetTotalMemory` gave
+227.17 MiB after compaction. This discrepancy is why the desktop probes use collection stats
+rather than the live estimate in the Playground status panel.

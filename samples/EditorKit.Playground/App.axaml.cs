@@ -17,13 +17,20 @@ public sealed class App : Application
             desktop.MainWindow = window;
             var args = desktop.Args ?? [];
             int soak = Array.IndexOf(args, "--soak-seconds");
-            bool smoke = args.Contains("--smoke") || soak >= 0;
-            if (smoke) window.ShowActivated = false;
-            var launch = Array.IndexOf(args, "--clangd");
+            bool large = args.Contains("--large-smoke");
+            bool smoke = Program.Automated(args);
+            if (smoke) window.PrepareAutomation();
+            var ts = Array.IndexOf(args, "--typescript");
+            var launch = ts >= 0 ? ts : Array.IndexOf(args, "--clangd");
             var stopping = new CancellationTokenSource();
             Task<LspSession>? server = null;
             window.Opened += async (_, _) =>
             {
+                if (large)
+                {
+                    desktop.Shutdown(await window.RunLargeAsync(stopping.Token));
+                    return;
+                }
                 if (soak >= 0)
                 {
                     if (!int.TryParse(args.ElementAtOrDefault(soak + 1), out int seconds) || seconds is < 10 or > 1800)
@@ -39,17 +46,17 @@ public sealed class App : Application
                 {
                     try
                     {
-                        var workspace = MainWindow.CppWorkspace();
+                        var workspace = MainWindow.ServerWorkspace(ts >= 0);
                         server = LspSession.StartAsync(workspace, args.ElementAtOrDefault(launch + 1) ?? "",
-                            ["--enable-config=false", "--background-index=false", "--pch-storage=memory", "-j=2"],
+                            ts >= 0 ? ["--stdio"] : ["--enable-config=false", "--background-index=false", "--pch-storage=memory", "-j=2"],
                             stopping.Token);
                         var session = await server;
                         if (stopping.IsCancellationRequested) return;
-                        window.AttachCpp(workspace, session);
+                        window.AttachServer(workspace, session);
                     }
                     catch (Exception error)
                     {
-                        Console.Error.WriteLine($"Could not start clangd ({error.GetType().Name}).");
+                        Console.Error.WriteLine($"Could not start language server ({error.GetType().Name}).");
                         if (smoke) { desktop.Shutdown(1); return; }
                     }
                 }

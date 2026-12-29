@@ -23,6 +23,22 @@ internal static partial class Smoke
         await Frame(window);
         Check(left.CachedLines > 5 && right.CachedLines > 5, "Both panes painted");
 
+        left.Keymap.Bind(Key.F4, ModifierKeys.None, EditorCommand.SelectAll);
+        Press(left, Key.F4);
+        Check(left.SelectedText == original && right.SelectedText == "", "Independent keymaps");
+        left.Keymap.Unbind(Key.F4, ModifierKeys.None);
+        var family = left.FontFamily;
+        left.FontFamily = new FontFamily("Courier New");
+        left.Palette = EditorPalette.Dark with { Accent = Brushes.Orange };
+        left.Select(new(1, 3), new(1, 3));
+        await Frame(window);
+        Check(right.Palette is null && HitCaret(left), "Per-view font, palette and hit test");
+        var corner = left.CaretRect.TopLeft;
+        left.Select(new(3, 5), new(3, 5));
+        Check(left.SelectRectangle(corner, left.CaretRect.TopLeft) && left.Selections.Length == 3 &&
+            left.Selections.All(r => r.Start.Column == 3 && r.End.Column == 5), "Shaped column selection");
+        left.Palette = null;
+        left.FontFamily = family;
         left.Select(new(1, 11), new(1, 19));
         Check(left.SelectedText == "Moonrise", "Selected text");
         Type(left, "Daylight");

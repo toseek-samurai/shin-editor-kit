@@ -9,32 +9,32 @@ namespace EditorKit.Playground;
 
 public sealed partial class MainWindow
 {
-    private readonly Dictionary<Uri, Sample> cpp = [];
+    private readonly Dictionary<Uri, Sample> serverFiles = [];
     private CancellationTokenSource? rename;
     private int renameOffset;
 
-    internal static LspWorkspace CppWorkspace()
+    internal static LspWorkspace ServerWorkspace(bool typescript)
     {
-        var root = Path.Combine(AppContext.BaseDirectory, "Assets", "Cpp");
-        LspDocument Read(string file) => new(file, "cpp", new(File.ReadAllText(Path.Combine(root, file))));
-        return new(root, [Read("pricing.hpp"), Read("order.cpp")]);
+        var root = Path.Combine(AppContext.BaseDirectory, "Assets", typescript ? "TypeScript" : "Cpp");
+        LspDocument Read(string file) => new(file, typescript ? "typescript" : "cpp", new(File.ReadAllText(Path.Combine(root, file))));
+        return new(root, typescript ? [Read("pricing.ts"), Read("checkout.ts")] : [Read("pricing.hpp"), Read("order.cpp")]);
     }
 
-    internal void AttachCpp(LspWorkspace workspace, LspSession server)
+    internal void AttachServer(LspWorkspace workspace, LspSession server)
     {
         foreach (var file in workspace.Documents)
         {
             var original = file.Document.Snapshot;
-            var sample = new Sample(file.RelativePath, "C++ / clangd", "\uE462", "Mint", 0, original.GetText,
+            var sample = new Sample(file.RelativePath, file.LanguageId == "typescript" ? "TypeScript / tsserver" : "C++ / clangd", "\uE462", "Mint", 0, original.GetText,
                 server.GetLanguage(file.Document), source: file.Document);
-            cpp.Add(new Uri(Path.Combine(workspace.RootDirectory, file.RelativePath)), sample);
+            serverFiles.Add(new Uri(Path.Combine(workspace.RootDirectory, file.RelativePath)), sample);
             AddSample(sample);
         }
     }
 
     private void NavigateToSample(DocumentLocation target)
     {
-        if (!cpp.TryGetValue(target.Uri, out var sample) || sample.Document.Snapshot != target.Snapshot) return;
+        if (!serverFiles.TryGetValue(target.Uri, out var sample) || sample.Document.Snapshot != target.Snapshot) return;
         ActivateSample(sample);
         active.Select(target.Snapshot.GetPoint(target.Span.Start), target.Snapshot.GetPoint(target.Span.End));
         files[sample].BringIntoView();
@@ -75,7 +75,7 @@ public sealed partial class MainWindow
         var first = active.Anchor.CompareTo(active.Caret) < 0 ? active.Anchor : active.Caret;
         renameOffset = current.Document.Snapshot.GetOffset(first);
         OpenInspection("Rename preview", $"{current.Name}  /  Line {first.Line + 1}");
-        foreach (var sample in cpp.Values)
+        foreach (var sample in serverFiles.Values)
             if (sample != current) sample.Document.Changed += InvalidateInspection;
         RenameBar.IsVisible = true;
         RenameText.Text = "";
@@ -86,7 +86,7 @@ public sealed partial class MainWindow
     private void CancelRename()
     {
         if (!RenameBar.IsVisible) return;
-        foreach (var sample in cpp.Values)
+        foreach (var sample in serverFiles.Values)
             if (sample != current) sample.Document.Changed -= InvalidateInspection;
         ResetPreview();
         RenameBar.IsVisible = false;
@@ -117,7 +117,7 @@ public sealed partial class MainWindow
                 RenameText.Text, request.Token);
             if (request != rename) return;
             if (result is null || result.Documents.Any(d =>
-                !cpp.TryGetValue(d.Uri, out var target) || target.Document.Snapshot != d.Snapshot))
+                !serverFiles.TryGetValue(d.Uri, out var target) || target.Document.Snapshot != d.Snapshot))
             {
                 RenameStatus.Text = "No complete preview available";
                 return;
@@ -135,7 +135,7 @@ public sealed partial class MainWindow
                     }
                     var before = document.Snapshot.GetText(edit.Start, edit.End);
                     var row = new Grid { ColumnDefinitions = new("170,*,32,*"), Height = 27 };
-                    Cell(0, $"{cpp[document.Uri].Name}:{edit.Start.Line + 1}:{edit.Start.Column + 1}", "Muted");
+                    Cell(0, $"{serverFiles[document.Uri].Name}:{edit.Start.Line + 1}:{edit.Start.Column + 1}", "Muted");
                     Cell(1, before, "Amber");
                     Cell(2, "\u2192", "Soft");
                     Cell(3, edit.Text, "Mint");

@@ -45,6 +45,7 @@ public sealed partial class EditorSession : IDisposable
     {
         desiredColumns = null;
         selection = SelectionSet.Single(Clamp(new(anchor, caret)));
+        CheckStop();
     }
 
     /// <summary>Replace all ranges. The primary index refers to the input order, before sorting and merging.</summary>
@@ -117,6 +118,7 @@ public sealed partial class EditorSession : IDisposable
     {
         desiredColumns = null;
         selection = SelectionSet.Normalize(ranges, primary);
+        CheckStop();
     }
 
     /// <summary>Move to one absolute target, optionally extending from the primary anchor.</summary>
@@ -250,6 +252,7 @@ public sealed partial class EditorSession : IDisposable
     private void OnDocumentChanged(TextChange change)
     {
         desiredColumns = null;
+        UpdateSnippet(change);
         if (change.Selections is { } history && history.Owner == identity)
             selection = history.After;
         else if (navigatingHistory && Selections.Length == 1)

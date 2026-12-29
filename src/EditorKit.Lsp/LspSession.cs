@@ -11,6 +11,9 @@ public sealed record LspDocument(string RelativePath, string LanguageId, EditorD
 /// <summary>Fixed, host-approved set of documents and absolute workspace directory for one local server.</summary>
 public sealed record LspWorkspace(string RootDirectory, ImmutableArray<LspDocument> Documents)
 {
+    /// <summary>Opt into plain numbered snippets, local imports and explicit single-document quick fixes.</summary>
+    public bool EnableEditProposals { get; init; }
+
     /// <summary>Bound initialization and each request, including synchronization.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(8);
 }
@@ -68,6 +71,7 @@ public sealed class LspSession : IAsyncDisposable
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private readonly SemaphoreSlim gate = new(1);
     private readonly CancellationTokenSource stopping = new();
+    internal bool EnableEditProposals { get; }
     private readonly TimeSpan timeout;
     private readonly LspConnection channel;
     private bool incremental;
@@ -80,6 +84,7 @@ public sealed class LspSession : IAsyncDisposable
             workspace.Documents.IsDefaultOrEmpty || workspace.Documents.Length > 32 ||
             workspace.Timeout <= TimeSpan.Zero || workspace.Timeout > TimeSpan.FromMinutes(1))
             throw new ArgumentException("Expected a trusted workspace, 1-32 documents and a bounded timeout.", nameof(workspace));
+        EnableEditProposals = workspace.EnableEditProposals;
         timeout = workspace.Timeout;
         var seen = new HashSet<EditorDocument>();
         foreach (var file in workspace.Documents)
@@ -145,7 +150,8 @@ public sealed class LspSession : IAsyncDisposable
                 textDocument = new
                 {
                     publishDiagnostics = new { versionSupport = true },
-                    completion = new { completionItem = new { snippetSupport = false } },
+                    completion = new { completionItem = new { snippetSupport = EnableEditProposals } },
+                    codeAction = new { codeActionLiteralSupport = new { codeActionKind = new { valueSet = new[] { "quickfix" } } } },
                     signatureHelp = new { signatureInformation = new { parameterInformation = new { labelOffsetSupport = true } } },
                     semanticTokens = new
                     {

@@ -8,11 +8,11 @@ namespace EditorKit.Wpf;
 
 // Every cached TextLine belongs to this view. Release native layouts on eviction,
 // font or DPI changes, and when the host removes the control from the tree.
-internal sealed class LineLayouts(double size, double density, Palette colors, int tabSize) : ILineMetrics, IDisposable
+internal sealed class LineLayouts(double size, double density, EditorPalette colors, int tabSize, Typeface face) : ILineMetrics, IDisposable
 {
     private readonly TextFormatter formatter = TextFormatter.Create();
     private readonly Dictionary<int, Row> rows = [];
-    private readonly Style normal = new(size, colors.Ink) { PixelsPerDip = density };
+    private readonly Style normal = new(size, colors.Ink, face) { PixelsPerDip = density };
     private readonly Dictionary<TokenKind, Style> styles = [];
     private double cell;
 
@@ -101,7 +101,7 @@ internal sealed class LineLayouts(double size, double density, Palette colors, i
     {
         if (kind is null) return normal;
         if (!styles.TryGetValue(kind.Value, out var style))
-            styles[kind.Value] = style = new(size, colors.Token(kind.Value)) { PixelsPerDip = density };
+            styles[kind.Value] = style = new(size, colors.Token(kind.Value), face) { PixelsPerDip = density };
         return style;
     }
 
@@ -149,11 +149,9 @@ internal sealed class LineLayouts(double size, double density, Palette colors, i
         public override double DefaultIncrementalTab => tab > 0 ? tab : base.DefaultIncrementalTab;
     }
 
-    internal static readonly Typeface Face = new("Consolas");
-
-    private sealed class Style(double size, Brush foreground) : TextRunProperties
+    private sealed class Style(double size, Brush foreground, Typeface typeface) : TextRunProperties
     {
-        public override Typeface Typeface => Face;
+        public override Typeface Typeface => typeface;
         public override double FontRenderingEmSize => size;
         public override double FontHintingEmSize => size;
         public override TextDecorationCollection? TextDecorations => null;

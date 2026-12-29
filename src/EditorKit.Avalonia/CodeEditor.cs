@@ -145,6 +145,8 @@ public sealed partial class CodeEditor : Control
     public int CachedLines => layouts.Count;
     /// <summary>CPU time for the last rendered viewport, excluding display latency.</summary>
     public double LastDrawMilliseconds { get; private set; }
+    /// <summary>Monotonic timestamp at the end of the last viewport draw. Not a display presentation fence.</summary>
+    public long LastDrawTimestamp { get; private set; }
     /// <summary>Raised on selection movement or a document edit. Read current endpoints on the UI thread.</summary>
     public event EventHandler? SelectionChanged;
 
@@ -155,7 +157,28 @@ public sealed partial class CodeEditor : Control
     private int CaretRow => visual.IndexOf(Caret, trailing);
     private double TextLeft => Gutter - horizontal.Value;
     private double Y(int line) => PaddingTop + line * RowHeight - vertical.Value;
-    private Palette Colors => ActualThemeVariant == ThemeVariant.Light ? Palette.Light : Palette.Dark;
+    /// <summary>Binding for the per-view editor colors.</summary>
+    public static readonly StyledProperty<EditorPalette?> PaletteProperty =
+        AvaloniaProperty.Register<CodeEditor, EditorPalette?>(nameof(Palette));
+    /// <summary>Null follows the native theme variant.</summary>
+    public EditorPalette? Palette
+    {
+        get => GetValue(PaletteProperty);
+        set => SetValue(PaletteProperty, value);
+    }
+
+    /// <summary>Binding for the text font.</summary>
+    public static readonly StyledProperty<FontFamily> FontFamilyProperty =
+        AvaloniaProperty.Register<CodeEditor, FontFamily>(nameof(FontFamily), LineLayouts.DefaultFamily,
+            validate: family => family is { Name.Length: > 0 });
+    /// <summary>Use a monospaced font for accurate long-line scrolling.</summary>
+    public FontFamily FontFamily
+    {
+        get => GetValue(FontFamilyProperty);
+        set => SetValue(FontFamilyProperty, value);
+    }
+
+    private EditorPalette Colors => Palette ?? (ActualThemeVariant == ThemeVariant.Light ? EditorPalette.Light : EditorPalette.Dark);
 
     private static ScrollBar Bar(Orientation orientation) => new()
     {
@@ -195,13 +218,19 @@ public sealed partial class CodeEditor : Control
     {
         base.OnPropertyChanged(change);
         if (change.Property == DocumentProperty && attached) BindDocument();
+        if (change.Property == PaletteProperty)
+        {
+            ClosePopup();
+            popup.Palette = Palette;
+            RefreshStyles();
+        }
         if (change.Property == ShowInlineDiagnosticsProperty) InvalidateVisual();
         if (change.Property == LanguageProperty && attached)
         {
             AnalyzeDocument(editing: false);
             UpdateViewport(Bounds.Size);
         }
-        if (attached && (change.Property == FontSizeProperty || change.Property == WrapLinesProperty ||
+        if (attached && (change.Property == FontFamilyProperty || change.Property == FontSizeProperty || change.Property == WrapLinesProperty ||
                          change.Property == ShowLineNumbersProperty))
         {
             ClosePopup();
@@ -279,6 +308,9 @@ public sealed partial class CodeEditor : Control
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Optional marker on the first visible row of a logical line. InvalidateVisual after changing data.</summary>
+    public Func<TextSnapshot, int, IBrush?>? GutterMarker { get; set; }
+
     /// <summary>Discard cached layouts after changing host colorizer settings.</summary>
     public void RefreshStyles()
     {
@@ -308,11 +340,11 @@ public sealed partial class CodeEditor : Control
     private void UpdateViewport(Size size, TextChange? change = null)
     {
         if (!attached || size.Width <= 0 || size.Height <= 0) return;
-        layouts.Resize(FontSize);
+        bool metricsChanged = layouts.Resize(FontSize, FontFamily);
         viewportWidth = Math.Max(0, size.Width - Track);
         viewportHeight = Math.Max(0, size.Height - Track);
         int columns = WrapLines ? Math.Max(1, (int)((viewportWidth - Gutter - 4) / layouts.CellWidth)) : 0;
-        if (visual.Configure(Document?.Snapshot, columns, layouts, change)) layouts.Clear();
+        if (visual.Configure(Document?.Snapshot, columns, layouts, change, metricsChanged)) layouts.Clear();
         var height = visual.Count * RowHeight + 2 * PaddingTop;
         var width = WrapLines ? 0 : (Document?.LongestLine ?? 0) * layouts.CellWidth + Gutter + 18;
         SetRange(vertical, height, viewportHeight, RowHeight);
@@ -451,6 +483,7 @@ public sealed partial class CodeEditor : Control
         layouts.Discard(last + 1, int.MaxValue);
         using var clip = context.PushClip(new Rect(0, PaddingTop, viewportWidth, viewportHeight - PaddingTop));
         int caretRow = CaretRow;
+        var pair = IsFocused && !IsComposing ? session.MatchingBrackets(Analysis) : null;
         for (int i = first; i <= last; i++)
         {
             var segment = visual[i];
@@ -459,9 +492,11 @@ public sealed partial class CodeEditor : Control
             var y = Y(i);
             var active = i == caretRow && IsFocused;
             if (active)
-                context.FillRectangle(colors.CurrentLine, new Rect(0, y, viewportWidth, RowHeight));
+                context.FillRectangle(colors.Active, new Rect(0, y, viewportWidth, RowHeight));
             if (ShowLineNumbers && segment.Start == 0)
             {
+                if (GutterMarker?.Invoke(session.Document.Snapshot, line) is { } marker)
+                    context.FillRectangle(marker, new Rect(1, y + 1, 3, RowHeight - 2));
                 using var opacity = context.PushOpacity(active ? .94 : .48);
                 row.Number.Draw(context, new Point(Gutter - 19 - row.Number.Width, y + (RowHeight - row.Number.Height) / 2));
                 if (visual.CanFold(line))
@@ -477,6 +512,16 @@ public sealed partial class CodeEditor : Control
             var x = TextLeft + row.Origin;
             if (matches is { Count: > 0 })
                 DrawMatches(context, row, line, x, y);
+            if (pair is { } brackets)
+            {
+                Mark(brackets.Left);
+                Mark(brackets.Right);
+            }
+            void Mark(TextPoint point)
+            {
+                if (point.Line != line || point.Column < row.Start || point.Column >= row.End) return;
+                context.FillRectangle(colors.Match, new Rect(TextLeft + row.X(point.Column), y, layouts.CellWidth, RowHeight));
+            }
             var ranges = VisibleRanges(row, line);
             foreach (var range in ranges)
             {
@@ -491,31 +536,32 @@ public sealed partial class CodeEditor : Control
             row.Text.Draw(context, new Point(x, y + (RowHeight - row.Text.Height) / 2));
             if (visual.IsCollapsed(line) && row.End == session.Document.GetLineLength(line))
             {
-                using var mark = layouts.Text(" \u2026", colors.Caret);
+                using var mark = layouts.Text(" \u2026", colors.Accent);
                 mark.Draw(context, new Point(TextLeft + row.X(row.End), y + (RowHeight - mark.Height) / 2));
             }
             if (diagnostics is not null) DrawUnderlines(context, segment, row, x, y);
             if (IsFocused && Selections.Length > 1) DrawSecondaryCarets(context, ranges, row, i, y);
             if (active) DrawCaret(context, colors);
         }
-        LastDrawMilliseconds = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        LastDrawTimestamp = Stopwatch.GetTimestamp();
+        LastDrawMilliseconds = Stopwatch.GetElapsedTime(start, LastDrawTimestamp).TotalMilliseconds;
     }
 
     private void DrawMatches(DrawingContext context, LineLayouts.Row row, int line, double x, double y)
     {
         var results = matches!;
         int offset = results.Snapshot.GetOffset(new(line, 0));
-        int first = results.FirstAtOrAfter(offset + row.Start - results.Query.Length + 1);
+        int first = results.FirstIntersecting(offset + row.Start);
         for (int i = first; i < results.Count; i++)
         {
             int from = results.OffsetAt(i) - offset;
             if (from >= row.End) break;
-            foreach (var rect in row.Bounds(from, from + results.Query.Length))
+            foreach (var rect in row.Bounds(from, from + results.LengthAt(i)))
                 context.FillRectangle(Colors.Match, new Rect(x + rect.X, y, rect.Width, RowHeight));
         }
     }
 
-    private void DrawCaret(DrawingContext context, Palette colors)
+    private void DrawCaret(DrawingContext context, EditorPalette colors)
     {
         var caret = CaretRect;
         if (input.Preedit.Length > 0)
@@ -524,16 +570,9 @@ public sealed partial class CodeEditor : Control
             var origin = input.Origin;
             context.FillRectangle(colors.Paper, new Rect(origin.X, caret.Y, preview.WidthIncludingTrailingWhitespace, caret.Height));
             preview.Draw(context, origin);
-            context.FillRectangle(colors.Caret, new Rect(origin.X, caret.Bottom, preview.WidthIncludingTrailingWhitespace, 1));
+            context.FillRectangle(colors.Accent, new Rect(origin.X, caret.Bottom, preview.WidthIncludingTrailingWhitespace, 1));
         }
-        context.FillRectangle(colors.Caret, IsComposing ? input.CursorRectangle : caret);
+        context.FillRectangle(colors.Accent, IsComposing ? input.CursorRectangle : caret);
     }
 
-    private sealed record Palette(IBrush Paper, IBrush Ink, IBrush CurrentLine, IBrush Selection, IBrush Caret, IBrush Match)
-    {
-        public static readonly Palette Dark = new(Brush.Parse("#14161C"), Brush.Parse("#DCE2ED"),
-            Brush.Parse("#1E252D"), Brush.Parse("#364D70"), Brush.Parse("#61E6BD"), Brush.Parse("#694A27"));
-        public static readonly Palette Light = new(Brushes.White, Brush.Parse("#282D3A"),
-            Brush.Parse("#F0F6F6"), Brush.Parse("#BCD9FF"), Brush.Parse("#008266"), Brush.Parse("#FFE5A0"));
-    }
 }

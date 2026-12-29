@@ -7,14 +7,14 @@ using EditorKit.Core;
 namespace EditorKit.Json;
 
 /// <summary>Strict JSON with an optional host-supplied local schema. No registry or network access.</summary>
-public sealed partial class JsonLanguage : ILanguageAnalyzer, ICompletionProvider
+public sealed partial class JsonLanguage : ILanguageAnalyzer, ICompletionProvider, IEditorFormatter
 {
     private readonly SchemaNode? root;
     private readonly ConditionalWeakTable<TextSnapshot, Revision> latest = new();
 
     private JsonLanguage(string? schema)
     {
-        if (schema is not null) root = new(JsonElement.Parse(schema));
+        if (schema is not null) root = SchemaNode.Parse(JsonElement.Parse(schema));
     }
 
     /// <summary>Create a local JSON adapter. Share one instance across views of a document.
@@ -22,7 +22,7 @@ public sealed partial class JsonLanguage : ILanguageAnalyzer, ICompletionProvide
     public static EditorLanguage Create(string? schema = null)
     {
         var services = new JsonLanguage(schema);
-        return new(services, services);
+        return new(services, services) { Formatter = services };
     }
 
     /// <inheritdoc/>
@@ -170,7 +170,15 @@ public sealed partial class JsonLanguage : ILanguageAnalyzer, ICompletionProvide
             {
                 var canonical = schema.CanonicalChoice(value);
                 var fix = canonical is null ? null : Replace(first.Span, $"Use {canonical}", canonical);
-                Report(first.Span, problem, code: "json.value", fix: fix);
+                if (fix is null && first.IsScalar && schema.HasSmallChoiceSet)
+                {
+                    var actions = schema.Literals.Select(literal => Replace(first.Span, $"Use {literal}", literal)).ToImmutableArray();
+                    diagnostics.Add(new(first.Span, problem)
+                    {
+                        Code = "json.value", Alternatives = actions
+                    });
+                }
+                else Report(first.Span, problem, code: "json.value", fix: fix);
             }
             if (first.IsScalar)
             {

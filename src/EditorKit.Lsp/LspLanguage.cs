@@ -6,7 +6,7 @@ using Buffer = EditorKit.Lsp.LspSession.Buffer;
 namespace EditorKit.Lsp;
 
 internal sealed class LspLanguage(LspSession session, Buffer file, string[] legend, bool definition, bool references) :
-    ILanguageAnalyzer, IVersionedDiagnostics, ICompletionProvider, ISignatureHelpProvider, ISymbolNavigationProvider, IRenameProvider
+    ILanguageAnalyzer, IVersionedDiagnostics, ICompletionProvider, ISignatureHelpProvider, ISymbolNavigationProvider, IRenameProvider, ICodeActionProvider
 {
     private sealed record Report(TextSnapshot Basis, ImmutableArray<Diagnostic> Items);
     private volatile Report? latest;
@@ -55,6 +55,7 @@ internal sealed class LspLanguage(LspSession session, Buffer file, string[] lege
         {
             Signatures = Supports("signatureHelpProvider") ? provider : null,
             Navigation = definition || references ? provider : null,
+            CodeActions = session.EnableEditProposals && Supports("codeActionProvider") ? provider : null,
             Rename = Supports("renameProvider") ? provider : null
         };
     }
@@ -83,7 +84,20 @@ internal sealed class LspLanguage(LspSession session, Buffer file, string[] lege
         {
             var args = new { textDocument = Identifier, position = Buffer.Position(request.Snapshot.GetPoint(request.Offset)) };
             var result = await rpc.RequestAsync("textDocument/completion", args, token).ConfigureAwait(false);
-            return LspResults.Completions(request, result);
+            return LspResults.Completions(request, result, session.EnableEditProposals);
+        }, cancellationToken);
+
+    public ValueTask<ImmutableArray<QuickFix>> GetActionsAsync(TextSnapshot snapshot, TextSpan range, CancellationToken cancellationToken) =>
+        session.QueryAsync(file, snapshot, ImmutableArray<QuickFix>.Empty, async (rpc, token) =>
+        {
+            if (!range.Fits(snapshot.Length)) return [];
+            var result = await rpc.RequestAsync("textDocument/codeAction", new
+            {
+                textDocument = Identifier,
+                range = new { start = Buffer.Position(snapshot.GetPoint(range.Start)), end = Buffer.Position(snapshot.GetPoint(range.End)) },
+                context = new { diagnostics = Array.Empty<object>(), only = new[] { "quickfix" } }
+            }, token).ConfigureAwait(false);
+            return LspResults.Actions(snapshot, file.Uri, result);
         }, cancellationToken);
 
     public ValueTask<SignatureHelp?> GetSignatureAsync(TextSnapshot snapshot, int offset, CancellationToken cancellationToken) =>

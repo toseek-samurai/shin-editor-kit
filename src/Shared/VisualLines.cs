@@ -141,10 +141,17 @@ internal sealed class VisualLines
     {
         int length = source.GetLineLength(line);
         measured.Remove(line);
+        if (length == 0) return 1;
+        if (length <= columns && length <= 256 && (!source.IsAscii || source.ContainsTabs))
+        {
+            Span<char> sample = stackalloc char[length];
+            source.CopyTo(source.GetOffset(new(line, 0)), sample);
+            if (Ascii.IsValid(sample) && !sample.Contains('\t')) return 1;
+        }
         if (!source.IsAscii || source.ContainsTabs || length > columns && length <= 4096)
         {
             var text = source.GetLine(line);
-            if (text.Length > 0 && (!Ascii.IsValid(text) || text.Contains('\t')))
+            if (!Ascii.IsValid(text) || text.Contains('\t'))
             {
                 var starts = layouts.MeasureWrap(text, columns);
                 if (starts.Length > 1) measured[line] = starts;
@@ -166,7 +173,7 @@ internal sealed class VisualLines
                 return breaks.Count;
             }
         }
-        return length == 0 ? 1 : 1 + (length - 1) / columns;
+        return 1 + (length - 1) / columns;
     }
 
     public int IndexOf(TextPoint point, bool trailing = false)

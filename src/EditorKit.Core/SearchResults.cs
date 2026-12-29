@@ -1,13 +1,16 @@
 using System.Buffers;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace EditorKit.Core;
 
-/// <summary>Non-overlapping, literal matches belonging to exactly one snapshot.</summary>
+/// <summary>Non-overlapping matches belonging to exactly one snapshot.</summary>
 public sealed class SearchResults
 {
     private readonly List<int> offsets = [];
+    private List<int>? lengths;
+    private int longest, total;
 
     private SearchResults(TextSnapshot snapshot, string query)
     {
@@ -17,12 +20,22 @@ public sealed class SearchResults
 
     /// <summary>The only revision to which these matches apply.</summary>
     public TextSnapshot Snapshot { get; }
-    /// <summary>Literal search text, not a regular expression.</summary>
+    /// <summary>Literal search text or the pattern used by FindPattern.</summary>
     public string Query { get; }
     /// <summary>Number of non-overlapping matches.</summary>
     public int Count => offsets.Count;
     /// <summary>Absolute UTF-16 start of a zero-based match.</summary>
     public int OffsetAt(int index) => offsets[index];
+
+    /// <summary>Length of a match in UTF-16 units.</summary>
+    public int LengthAt(int index) => lengths is null ? Query.Length : lengths[index];
+
+    /// <summary>First match touching or following a viewport's start, including a spanning match.</summary>
+    public int FirstIntersecting(int offset)
+    {
+        int next = FirstAtOrAfter(offset);
+        return next > 0 && offsets[next - 1] + LengthAt(next - 1) > offset ? next - 1 : next;
+    }
 
     /// <summary>The half-open range of a zero-based match.</summary>
     public (TextPoint Start, TextPoint End) this[int index]
@@ -30,7 +43,7 @@ public sealed class SearchResults
         get
         {
             int start = offsets[index];
-            return (Snapshot.GetPoint(start), Snapshot.GetPoint(start + Query.Length));
+            return (Snapshot.GetPoint(start), Snapshot.GetPoint(start + LengthAt(index)));
         }
     }
 
@@ -112,6 +125,47 @@ public sealed class SearchResults
         }
     }
 
+    /// <summary>Worker-side non-backtracking .NET regex. Skips empty matches and partial graphemes.
+    /// Limited to 4 Mi UTF-16 units, 1,024 pattern units and 100,000 matches; replacements are literal.</summary>
+    public static SearchResults FindPattern(TextSnapshot snapshot, string pattern, bool matchCase = false,
+        bool wholeWord = false, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(pattern);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (snapshot.Length > 4 * 1024 * 1024 || pattern.Length > 1024)
+            throw new ArgumentOutOfRangeException(nameof(pattern), "Pattern or document exceeds the search budget.");
+        var results = new SearchResults(snapshot, pattern) { lengths = [] };
+        if (pattern.Length == 0) return results;
+        var options = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.Multiline;
+        if (!matchCase) options |= RegexOptions.IgnoreCase;
+        var regex = new Regex(pattern, options, TimeSpan.FromMilliseconds(250));
+        var text = snapshot.GetText();
+        int[]? boundaries = null;
+        foreach (var hit in regex.EnumerateMatches(text))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int start = hit.Index, end = start + hit.Length;
+            if (hit.Length == 0 || wholeWord && TouchesWord(text, start, end) ||
+                !Boundary(start) || !Boundary(end)) continue;
+            if (results.Count == 100_000) throw new InvalidOperationException("Too many matches.");
+            results.offsets.Add(start);
+            results.lengths.Add(hit.Length);
+            results.longest = Math.Max(results.longest, hit.Length);
+            results.total += hit.Length;
+        }
+        return results;
+
+        bool Boundary(int position)
+        {
+            if (position == 0 || position == text.Length) return true;
+            if (char.IsAscii(text[position - 1]) && char.IsAscii(text[position]))
+                return text[position - 1] != '\r' || text[position] != '\n';
+            boundaries ??= StringInfo.ParseCombiningCharacters(text);
+            return Array.BinarySearch(boundaries, position) >= 0;
+        }
+    }
+
     private static bool TouchesWord(ReadOnlySpan<char> text, int start, int end)
     {
         Rune.DecodeLastFromUtf16(text[..start], out var left, out _);
@@ -124,7 +178,8 @@ public sealed class SearchResults
 
     /// <summary>Check the undo budget for one or all replacements before enabling the command.</summary>
     public bool FitsHistory(string replacement, bool all) =>
-        ((long)Query.Length + replacement.Length) * (all ? Count : 1) <= EditorDocument.HistoryCharacters;
+        (lengths is null ? (long)Query.Length * (all ? Count : 1) : all ? total : longest)
+        + (long)replacement.Length * (all ? Count : 1) <= EditorDocument.HistoryCharacters;
 
     /// <summary>Replace a single match. Rejects stale, read-only or over-budget changes.</summary>
     public TextChange? Replace(EditorDocument document, int index, string replacement)

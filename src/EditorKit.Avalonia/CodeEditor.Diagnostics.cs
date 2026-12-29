@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
-using Avalonia.Styling;
 using EditorKit.Core;
 
 namespace EditorKit.Avalonia;
@@ -47,7 +46,7 @@ public sealed partial class CodeEditor
         session.MoveTo(source.Snapshot.GetPoint(source.Items[index].Span.Start));
         Reveal(issue: index);
         if (diagnostics != source || focusedIssue != index) return false;
-        if (IsFocused && !ShowQuickFix()) ShowHover();
+        if (IsFocused && (QuickFixAtCaret is null || !ShowQuickFix())) ShowHover();
         return true;
     }
 
@@ -69,7 +68,8 @@ public sealed partial class CodeEditor
     {
         if (diagnostics is null) return null;
         bool marker = ShowLineNumbers && segment.Start == 0;
-        bool inline = ShowInlineDiagnostics && row.End == diagnostics.Snapshot.GetLineLength(segment.Line) &&
+        bool inline = ShowInlineDiagnostics && (!IsCompletionOpen || segment.Line != Caret.Line) &&
+                      row.End == diagnostics.Snapshot.GetLineLength(segment.Line) &&
                       !visual.IsCollapsed(segment.Line) && (input.Preedit.Length == 0 || CaretRow != segment.Index);
         if (!marker && !inline) return null;
 
@@ -159,19 +159,22 @@ public sealed partial class CodeEditor
         }
     }
 
+    private EditorPalette? issuePalette;
+    private IPen[] issuePens = [];
+
     private IPen IssuePen(Diagnostic issue)
     {
-        var pens = ActualThemeVariant == ThemeVariant.Light ? LightIssues : DarkIssues;
-        return pens[issue.Severity switch
+        var palette = Colors;
+        if (palette != issuePalette)
+        {
+            issuePalette = palette;
+            issuePens = [new Pen(palette.Problem, 1.4), new Pen(palette.Warning, 1.4), new Pen(palette.Information, 1.4)];
+        }
+        return issuePens[issue.Severity switch
         {
             DiagnosticSeverity.Warning => 1,
             DiagnosticSeverity.Information => 2,
             _ => 0
         }];
     }
-
-    private static readonly IPen[] DarkIssues =
-        [new Pen(Brush.Parse("#FF8292"), 1.4), new Pen(Brush.Parse("#F3BE69"), 1.4), new Pen(Brush.Parse("#79BBFF"), 1.4)];
-    private static readonly IPen[] LightIssues =
-        [new Pen(Brush.Parse("#B52838"), 1.4), new Pen(Brush.Parse("#865000"), 1.4), new Pen(Brush.Parse("#1767A0"), 1.4)];
 }

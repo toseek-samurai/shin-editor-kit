@@ -6,48 +6,11 @@ using EditorKit.Core;
 
 namespace EditorKit.Wpf;
 
-internal sealed class Palette(bool dark)
-{
-    public static readonly Palette Dark = new(true);
-    public static readonly Palette Light = new(false);
-
-    public readonly Brush Paper = ColorOf(dark ? 0x15171e : 0xfcfcfe);
-    public readonly Brush Ink = ColorOf(dark ? 0xdce1ed : 0x242937);
-    public readonly Brush Muted = ColorOf(dark ? 0x929aaa : 0x626c80);
-    public readonly Brush Active = ColorOf(dark ? 0x202632 : 0xf0f4fc);
-    public readonly Brush Accent = ColorOf(dark ? 0x66e1be : 0x006d60);
-    public readonly Brush Selection = ColorOf(dark ? 0x304b69 : 0xc6dfff);
-    public readonly Brush Match = ColorOf(dark ? 0x624d24 : 0xffed9c);
-    public readonly Brush Problem = ColorOf(dark ? 0xff8396 : 0xb21e39);
-    public readonly Brush Warning = ColorOf(dark ? 0xf2c07f : 0x985400);
-    public readonly Brush Blue = ColorOf(dark ? 0x80c1ff : 0x025eaa);
-    private readonly Brush keyword = ColorOf(dark ? 0xc1a6fd : 0x653da7);
-    private readonly Brush number = ColorOf(dark ? 0xffab8a : 0xa33f1f);
-    private readonly Brush literal = ColorOf(dark ? 0xeacf8e : 0x826003);
-    private readonly Brush parameter = ColorOf(dark ? 0xf3bfdb : 0x893862);
-
-    private static Brush ColorOf(int rgb)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
-        brush.Freeze();
-        return brush;
-    }
-
-    public Brush Token(TokenKind kind) => kind switch
-    {
-        TokenKind.Keyword => keyword, TokenKind.Type or TokenKind.Property => Blue,
-        TokenKind.Number => number, TokenKind.Function => Accent, TokenKind.String => literal,
-        TokenKind.Parameter => parameter, TokenKind.Comment => Muted, _ => Ink
-    };
-
-    public Brush Severity(DiagnosticSeverity severity) => severity switch
-    {
-        DiagnosticSeverity.Error => Problem, DiagnosticSeverity.Warning => Warning, _ => Blue
-    };
-}
-
 public sealed partial class CodeEditor
 {
+    /// <summary>Optional marker on the first visible row of a logical line. InvalidateVisual after changing data.</summary>
+    public Func<TextSnapshot, int, Brush?>? GutterMarker { get; set; }
+
     private SearchResults? matches;
 
     /// <summary>Highlights for the attached revision. Cleared after an edit or a document switch.</summary>
@@ -75,6 +38,7 @@ public sealed partial class CodeEditor
         dc.PushClip(new RectangleGeometry(new Rect(0, Top, width, height - Top)));
         var snapshot = session.Document.Snapshot;
         int caretRow = CaretRow;
+        var pair = IsKeyboardFocused && !IsComposing ? session.MatchingBrackets(Analysis) : null;
         for (int i = first; i <= last; i++)
         {
             var segment = visual[i];
@@ -84,6 +48,8 @@ public sealed partial class CodeEditor
             if (active) dc.DrawRectangle(Colors.Active, null, new Rect(0, y, width, LineHeight));
             if (ShowLineNumbers && segment.Start == 0)
             {
+                if (GutterMarker?.Invoke(snapshot, row.Line) is { } marker)
+                    dc.DrawRectangle(marker, null, new Rect(1, y + 1, 3, LineHeight - 2));
                 var label = Label((row.Line + 1).ToString(CultureInfo.InvariantCulture), active ? Colors.Accent : Colors.Muted);
                 dc.DrawText(label, new(Gutter - 21 - label.Width, y + (LineHeight - label.Height) / 2));
                 if (visual.CanFold(row.Line))
@@ -102,14 +68,19 @@ public sealed partial class CodeEditor
 
             if (matches is { Count: > 0 })
             {
-                int match = matches.FirstAtOrAfter(Math.Max(0, start - matches.Query.Length + 1));
+                int match = matches.FirstIntersecting(start);
                 for (; match < matches.Count && matches.OffsetAt(match) < end; match++)
                 {
                     int at = matches.OffsetAt(match) - basis;
-                    Highlight(at, at + matches.Query.Length, Colors.Match);
+                    Highlight(at, at + matches.LengthAt(match), Colors.Match);
                 }
             }
 
+            if (pair is { } brackets)
+            {
+                if (brackets.Left.Line == row.Line) Highlight(brackets.Left.Column, brackets.Left.Column + 1, Colors.Match);
+                if (brackets.Right.Line == row.Line) Highlight(brackets.Right.Column, brackets.Right.Column + 1, Colors.Match);
+            }
             var ranges = Selections;
             int lo = 0, hi = ranges.Length;
             while (lo < hi)
@@ -142,7 +113,8 @@ public sealed partial class CodeEditor
                     foreach (var bounds in row.Bounds(issue.Span.Start - basis, issue.Span.End - basis))
                         dc.DrawRectangle(ink, null, new Rect(Left + row.Origin + bounds.X, y + LineHeight - 3, bounds.Width, 1.5));
                 }
-                if ((!IsComposing || i != caretRow) && row.End == snapshot.GetLineLength(row.Line) &&
+                if ((!IsComposing || i != caretRow) && (!IsCompletionOpen || row.Line != Caret.Line) &&
+                    row.End == snapshot.GetLineLength(row.Line) &&
                     issues.OnLine(row.Line).Primary is >= 0 and var index)
                 {
                     double x = Left + row.Origin + row.Layout.WidthIncludingTrailingWhitespace + 2 * layouts.CellWidth;
@@ -177,7 +149,7 @@ public sealed partial class CodeEditor
     private void DrawPreedit(DrawingContext dc, double y, string text)
     {
         var label = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            LineLayouts.Face, FontSize, Colors.Ink, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            face, FontSize, Colors.Ink, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         double length = label.WidthIncludingTrailingWhitespace;
         double x = Math.Min(CaretRect.X, width - length - 2);
         dc.DrawRectangle(Colors.Paper, null, new Rect(x, y, length + 2, LineHeight));
@@ -187,5 +159,5 @@ public sealed partial class CodeEditor
     }
 
     private FormattedText Label(string text, Brush brush) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-        LineLayouts.Face, FontSize * .86, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        face, FontSize * .86, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
 }

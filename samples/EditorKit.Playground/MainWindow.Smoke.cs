@@ -3,6 +3,7 @@ using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Input;
 using Avalonia.Input.TextInput;
+using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using EditorKit.Avalonia;
@@ -12,6 +13,28 @@ namespace EditorKit.Playground;
 
 public sealed partial class MainWindow
 {
+    // A native launch can receive keyboard focus before the first frame. Never
+    // mix workstation input into the synthetic document or its screenshots.
+    private static RoutedEventArgs? scriptedInput;
+
+    internal void PrepareAutomation()
+    {
+        ShowActivated = false;
+        AddHandler(KeyDownEvent, Filter, RoutingStrategies.Tunnel);
+        AddHandler(TextInputEvent, Filter, RoutingStrategies.Tunnel);
+        static void Filter(object? sender, RoutedEventArgs args)
+        {
+            if (args != scriptedInput) args.Handled = true;
+        }
+    }
+
+    private static void SendInput(CodeEditor view, RoutedEventArgs args)
+    {
+        scriptedInput = args;
+        try { view.RaiseEvent(args); }
+        finally { scriptedInput = null; }
+    }
+
     internal async Task<int> RunSmokeAsync()
     {
         var path = Path.Combine("artifacts", "smoke", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture));
@@ -43,7 +66,7 @@ public sealed partial class MainWindow
             var pinned = current.Document.Snapshot;
             TogglePin();
             ViewA.Select(new(1, 0), new(5, 0));
-            ViewA.RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Key.Tab });
+            Press(ViewA, Key.Tab);
             Check(current.Document.Version == pinned.Version + 1 && current.Document.IsModified,
                 "Block indentation is one revision");
             Check(current.Document.GetLine(1).StartsWith("    export"), "Tab indents a block");
@@ -66,12 +89,12 @@ public sealed partial class MainWindow
             await CheckLanguageAsync(Save);
             await CheckDiagnosticsAsync(Save);
             await CheckServicesAsync(Save);
-            if (cpp.Count > 0) await CheckServerAsync(Save);
+            if (serverFiles.Count > 0) await CheckServerAsync(Save);
             await CheckSelectionsAsync(Save);
 
             ActivateSample(samples[3]);
             Type(ViewA, "draft");
-            ViewA.RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = Key.Back });
+            Press(ViewA, Key.Back);
             Check(current.Document.GetText() == "draf", "Backspace through keyboard routing");
             ViewB.Undo();
             ActivateSample(samples[1]);
@@ -141,6 +164,35 @@ public sealed partial class MainWindow
             await Task.Delay(200);
             Check(ViewA.Bounds.Width > 700 && !PaneB.IsVisible, "Single pane expanded");
             Check(current.Document.GetText() == source, "Example state preserved");
+            ViewA.Focus();
+            ViewA.Keymap.Bind(Key.F4, KeyModifiers.None, EditorCommand.SelectAll);
+            var old = ViewA.Keymap.Register(Key.F4, KeyModifiers.None, () => throw new InvalidOperationException());
+            int invoked = 0;
+            using (ViewA.Keymap.Register(Key.F4, KeyModifiers.None, () => ++invoked == 1))
+            {
+                old.Dispose();
+                Press(ViewA, Key.F4);
+                Check(invoked == 1, "Temporary binding owns the gesture");
+            }
+            Press(ViewA, Key.F4);
+            Check(ViewA.SelectedText == source, "Restored binding");
+            ViewA.Keymap.Unbind(Key.F4, KeyModifiers.None);
+            ViewA.Select(new(1, 3), new(1, 3));
+            Press(ViewA, Key.F4);
+            Check(ViewA.SelectedText == "", "Unbound gesture");
+            var family = ViewA.FontFamily;
+            ViewA.FontFamily = new global::Avalonia.Media.FontFamily("monospace");
+            ViewA.Palette = EditorPalette.Dark with { Paper = EditorPalette.Light.Paper };
+            await Task.Delay(90);
+            Check(ViewB.Palette is null && ViewA.PointAt(ViewA.CaretRect.Center) == ViewA.Caret,
+                "Per-view font and colors keep the caret aligned");
+            var corner = ViewA.CaretRect.Center;
+            ViewA.Select(new(3, 5), new(3, 5));
+            Check(ViewA.SelectRectangle(ViewA.CaretRect.Center, corner) && ViewA.Selections.Length == 3 &&
+                ViewA.PrimaryIndex == 0, "Reverse column selection");
+            ViewA.Palette = null;
+            ViewA.FontFamily = family;
+            ViewA.Select(default, default);
             Save("single");
             Console.WriteLine("EditorKit native smoke passed.");
             return 0;
@@ -171,6 +223,15 @@ public sealed partial class MainWindow
         TogglePin();
         var before = doc.Snapshot;
         OpenSearch(false);
+        PatternButton.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(global::Avalonia.Controls.Button.ClickEvent));
+        FindBox.Text = "[";
+        await FinishSearchAsync();
+        Check(ViewA.Matches is null && MatchCount.Text == "Invalid pattern" && !ReplaceAllButton.IsEnabled,
+            "Invalid regex cannot enable replacement");
+        FindBox.Text = "rad[iu]+s";
+        await FinishSearchAsync();
+        Check(ViewA.Matches?.Count == 5 && ViewA.SelectedText == "radius", "Variable-width regex match");
+        PatternButton.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(global::Avalonia.Controls.Button.ClickEvent));
         FindBox.Text = "radius";
         ReplaceBox.Text = "distance";
         await FinishSearchAsync();
@@ -308,13 +369,13 @@ public sealed partial class MainWindow
     }
 
     private static void Press(CodeEditor view, Key key, KeyModifiers modifiers = KeyModifiers.None) =>
-        view.RaiseEvent(new KeyEventArgs
+        SendInput(view, new KeyEventArgs
         {
             RoutedEvent = KeyDownEvent, Key = key, KeyModifiers = modifiers
         });
 
     private static void Type(CodeEditor view, string text) =>
-        view.RaiseEvent(new TextInputEventArgs { RoutedEvent = TextInputEvent, Text = text });
+        SendInput(view, new TextInputEventArgs { RoutedEvent = TextInputEvent, Text = text });
 
     private static void Check(bool condition, string label)
     {

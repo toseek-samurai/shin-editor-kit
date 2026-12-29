@@ -43,6 +43,8 @@ internal sealed class LanguagePopup : Border
         IsVisible = false;
         Child = null;
         Fix = null;
+        fixes = [];
+        fixMessage = "";
         Signature = null;
         items = [];
         selected = 0;
@@ -77,37 +79,56 @@ internal sealed class LanguagePopup : Border
         Child = caption;
     }
 
-    public void ShowFix(Rect anchor, string message, QuickFix fix)
+    private ImmutableArray<QuickFix> fixes = [];
+    private string fixMessage = "";
+
+    public void ShowFix(Rect anchor, string message, ImmutableArray<QuickFix> actions)
     {
         Close();
         Anchor = anchor;
-        Fix = fix;
+        fixes = actions;
+        fixMessage = message;
+        DrawFixes();
+    }
+
+    private void DrawFixes()
+    {
+        Fix = fixes[selected];
         var colors = Open(interactive: true);
-        var button = new Button
+        var list = new StackPanel { Spacing = 3, Children = { Label(fixMessage, colors.Ink, lines: 3) } };
+        for (int i = 0; i < fixes.Length; i++)
         {
-            Content = Label(fix.Title, colors.Accent, lines: 2),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            Background = colors.Selection, Cursor = Hand, Padding = new(0),
-            BorderThickness = new(0), CornerRadius = new(3), Height = double.NaN, Focusable = false
-        };
-        AutomationProperties.SetName(button, fix.Title);
-        button.Click += (_, _) => FixAccepted?.Invoke();
-        Child = new StackPanel { Spacing = 3, Children = { Label(message, colors.Ink, lines: 3), button } };
+            var fix = fixes[i];
+            var button = new Button
+            {
+                Content = Label(fix.Title, colors.Accent, lines: 2),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Background = i == selected ? colors.Selection : Brushes.Transparent,
+                Cursor = Hand, Padding = new(0), BorderThickness = new(0), CornerRadius = new(3),
+                Height = double.NaN, Focusable = false
+            };
+            AutomationProperties.SetName(button, fix.Title);
+            button.Click += (_, _) => { Fix = fix; FixAccepted?.Invoke(); };
+            list.Children.Add(button);
+        }
+        Child = list;
     }
 
     public void Suggest(Rect anchor, ImmutableArray<CompletionItem> suggestions)
     {
         Anchor = anchor;
+        if (items.IsEmpty) selected = 0;
         items = suggestions;
-        selected = 0;
         ShowItems();
     }
 
     public void Move(int delta)
     {
-        selected = (selected + items.Length + delta) % items.Length;
-        ShowItems();
+        int count = Fix is null ? items.Length : fixes.Length;
+        selected = (selected + count + delta) % count;
+        if (Fix is not null) DrawFixes();
+        else ShowItems();
     }
 
     private void ShowItems()
@@ -151,11 +172,13 @@ internal sealed class LanguagePopup : Border
         Child = list;
     }
 
-    private PopupColors Open(bool interactive)
+    internal EditorPalette? Palette { get; set; }
+
+    private EditorPalette Open(bool interactive)
     {
         IsHitTestVisible = interactive;
         IsVisible = true;
-        var colors = ActualThemeVariant == ThemeVariant.Light ? PopupColors.Light : PopupColors.Dark;
+        var colors = Palette ?? (ActualThemeVariant == ThemeVariant.Light ? EditorPalette.Light : EditorPalette.Dark);
         BorderBrush = colors.Edge;
         Background = colors.Surface;
         return colors;
@@ -176,11 +199,4 @@ internal sealed class LanguagePopup : Border
         e.Handled = true;
     }
 
-    private sealed record PopupColors(IBrush Surface, IBrush Edge, IBrush Ink, IBrush Muted, IBrush Accent, IBrush Selection)
-    {
-        public static readonly PopupColors Dark = new(Brush.Parse("#202630"), Brush.Parse("#495467"),
-            Brush.Parse("#F2F5FA"), Brush.Parse("#B8C0D0"), Brush.Parse("#70E6C6"), Brush.Parse("#304B64"));
-        public static readonly PopupColors Light = new(Brushes.White, Brush.Parse("#BECADB"),
-            Brush.Parse("#192636"), Brush.Parse("#465675"), Brush.Parse("#006E59"), Brush.Parse("#D7EDF6"));
-    }
 }

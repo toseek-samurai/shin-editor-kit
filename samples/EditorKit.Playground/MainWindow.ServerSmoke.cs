@@ -7,7 +7,29 @@ public sealed partial class MainWindow
 {
     private async Task CheckServerAsync(Action<string> save)
     {
-        var order = cpp.Values.Single(s => s.Name == "order.cpp");
+        if (serverFiles.Values.FirstOrDefault(s => s.Name == "checkout.ts") is { } checkout)
+        {
+            ActivateSample(checkout);
+            ViewA.Focus();
+            var source = checkout.Document.Snapshot;
+            var textBuffer = source.GetText();
+            var memberOffset = textBuffer.IndexOf("product.title", StringComparison.Ordinal) + "product.".Length;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var items = await checkout.Services!.Completion!.CompleteAsync(new(source, memberOffset), timeout.Token);
+            Check(items.Any(i => i.Label == "price") && items.Any(i => i.Label == "title"), "TypeScript product members");
+            int function = textBuffer.LastIndexOf("subtotal", StringComparison.Ordinal);
+            var signature = await checkout.Services.Signatures!.GetSignatureAsync(source,
+                function + "subtotal(".Length, timeout.Token);
+            Check(signature?.Label.Contains("quantity") == true, "TypeScript call signature");
+            var point = source.GetPoint(function);
+            ViewA.Select(point, point);
+            Press(ViewA, Key.F12);
+            await Until(() => current.Name == "pricing.ts" && ViewA.SelectedText == "subtotal", "TypeScript definition");
+            save("typescript-definition");
+            Console.WriteLine("TypeScript passed: typed completion, signature and imported definition.");
+            return;
+        }
+        var order = serverFiles.Values.Single(s => s.Name == "order.cpp");
         ActivateSample(order);
         ViewA.Focus();
         var file = order.Document;

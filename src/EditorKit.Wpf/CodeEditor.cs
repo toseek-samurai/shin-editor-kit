@@ -132,7 +132,29 @@ public sealed partial class CodeEditor : FrameworkElement
     private int CaretRow => visual.IndexOf(Caret, trailing);
     private double Y(int row) => Top + row * LineHeight - vertical.Value;
     private double Left => Gutter - horizontal.Value;
-    private Palette Colors => IsDarkTheme ? Palette.Dark : Palette.Light;
+    /// <summary>Optional native color overrides for this view.</summary>
+    public static readonly DependencyProperty PaletteProperty = DependencyProperty.Register(
+        nameof(Palette), typeof(EditorPalette), typeof(CodeEditor), new PropertyMetadata(null, MetricsChanged));
+    /// <summary>Optional color overrides. Null follows IsDarkTheme.</summary>
+    public EditorPalette? Palette
+    {
+        get => (EditorPalette?)GetValue(PaletteProperty);
+        set => SetValue(PaletteProperty, value);
+    }
+
+    /// <summary>Font family for text measurement and rendering.</summary>
+    public static readonly DependencyProperty FontFamilyProperty = DependencyProperty.Register(
+        nameof(FontFamily), typeof(FontFamily), typeof(CodeEditor),
+        new PropertyMetadata(new FontFamily("Consolas"), MetricsChanged), value => value is FontFamily);
+    /// <summary>Use a monospaced font for accurate long-line scrolling.</summary>
+    public FontFamily FontFamily
+    {
+        get => (FontFamily)GetValue(FontFamilyProperty);
+        set => SetValue(FontFamilyProperty, value);
+    }
+
+    private Typeface face = new("Consolas");
+    private EditorPalette Colors => Palette ?? (IsDarkTheme ? EditorPalette.Dark : EditorPalette.Light);
 
     /// <summary>Construct a standalone view with an empty document.</summary>
     public CodeEditor()
@@ -167,6 +189,8 @@ public sealed partial class CodeEditor : FrameworkElement
         if (IsMouseCaptured) ReleaseMouseCapture();
         if (session is not null)
         {
+            if (IsMouseCaptured) ReleaseMouseCapture();
+            columnOrigin = null;
             session.Document.Changed -= DocumentChanged;
             session.Dispose();
             session = null;
@@ -194,6 +218,7 @@ public sealed partial class CodeEditor : FrameworkElement
 
     private void ChangeLanguage()
     {
+        session?.EndSnippet();
         ClosePopup();
         visual.ClearFolds();
         UpdateViewport(RenderSize);
@@ -239,7 +264,8 @@ public sealed partial class CodeEditor : FrameworkElement
         var anchor = visual.Count == 0 ? default : visual[Math.Min((int)top, visual.Count - 1)];
         double left = layouts is null ? 0 : horizontal.Value / layouts.CellWidth;
         layouts?.Dispose();
-        layouts = new(FontSize, VisualTreeHelper.GetDpi(this).PixelsPerDip, Colors, TabSize);
+        face = new Typeface(FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+        layouts = new(FontSize, VisualTreeHelper.GetDpi(this).PixelsPerDip, Colors, TabSize, face);
         vertical.Foreground = horizontal.Foreground = Colors.Muted;
         vertical.Background = horizontal.Background = Colors.Paper;
         UpdateViewport(RenderSize, metricsChanged: true);
@@ -316,12 +342,16 @@ public sealed partial class CodeEditor : FrameworkElement
     public Rect CaretRect => visual.Count == 0 ? default :
         new(Left + Row(CaretRow).X(Caret.Column), Y(CaretRow) + 2, 1.5, LineHeight - 4);
 
+    private double TextLeft => Left;
+    private int RowAt(double y) => Math.Clamp((int)Math.Floor((y - Y(0)) / LineHeight), 0, visual.Count - 1);
+    private TextPoint Hit(int index, double x) =>
+        session!.Document.Clamp(new(visual[index].Line, Row(index).Column(x)));
+
     /// <summary>Hit test a local position using the same shaped text used for drawing.</summary>
     public TextPoint PointAt(Point position)
     {
         if (session is null || visual.Count == 0) return default;
-        int index = Math.Clamp((int)Math.Floor((position.Y - Y(0)) / LineHeight), 0, visual.Count - 1);
-        return session.Document.Clamp(new(visual[index].Line, Row(index).Column(position.X - Left)));
+        return Hit(RowAt(position.Y), position.X - Left);
     }
 
     /// <summary>Bring a logical line to the top without moving the caret.</summary>

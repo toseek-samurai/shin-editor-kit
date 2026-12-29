@@ -102,7 +102,12 @@ public sealed partial class CSharpLanguage
     }
 
     /// <inheritdoc/>
-    public ValueTask<SymbolTargets?> GetTargetsAsync(TextSnapshot snapshot, int offset, CancellationToken cancellationToken)
+    public ValueTask<SymbolTargets?> GetTargetsAsync(TextSnapshot snapshot, int offset, CancellationToken cancellationToken) =>
+        GetTargetsAsync(snapshot, offset, SymbolQuery.All, cancellationToken);
+
+    /// <inheritdoc/>
+    public ValueTask<SymbolTargets?> GetTargetsAsync(TextSnapshot snapshot, int offset, SymbolQuery query,
+        CancellationToken cancellationToken)
     {
         if ((uint)offset > snapshot.Length || Get(snapshot, cancellationToken) is not { } revision) return default;
         var (root, model) = revision;
@@ -114,15 +119,37 @@ public sealed partial class CSharpLanguage
         var target = Canonical(symbol);
         var declaration = target.Locations.FirstOrDefault(l => l.SourceTree == model.SyntaxTree);
         var uses = ImmutableArray.CreateBuilder<TextSpan>();
-        foreach (var name in root.DescendantNodes().OfType<SimpleNameSyntax>())
+        var external = ImmutableArray.CreateBuilder<DocumentLocation>();
+        DocumentLocation? definition = null;
+        if (query != SymbolQuery.Definition) Collect(root, model, null);
+        foreach (var peer in peers)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (name.Identifier.ValueText != symbol.Name) continue;
-            if (model.GetSymbolInfo(name, cancellationToken).Symbol is { } candidate &&
-                SymbolEqualityComparer.Default.Equals(Canonical(candidate), target))
-                uses.Add(Span(name.Identifier.Span));
+            if (declaration is null && definition is null &&
+                target.Locations.FirstOrDefault(l => l.SourceTree == peer.Tree) is { } location)
+                definition = new(peer.Uri, peer.Snapshot, Span(location.SourceSpan));
+            if (query != SymbolQuery.Definition)
+                Collect(peer.Tree.GetRoot(cancellationToken), model.Compilation.GetSemanticModel(peer.Tree), peer);
         }
-        return new(new SymbolTargets(declaration is null ? null : Span(declaration.SourceSpan), uses.ToImmutable()));
+        return new(new SymbolTargets(declaration is null ? null : Span(declaration.SourceSpan), uses.ToImmutable())
+        {
+            ExternalDefinition = definition, ExternalReferences = external.ToImmutable()
+        });
+
+        void Collect(SyntaxNode syntax, SemanticModel semantics, CSharpBuffer? peer)
+        {
+            foreach (var name in syntax.DescendantNodes().OfType<SimpleNameSyntax>())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (uses.Count + external.Count >= 4096) break;
+                if (name.Identifier.ValueText != symbol.Name ||
+                    semantics.GetSymbolInfo(name, cancellationToken).Symbol is not { } candidate ||
+                    !SymbolEqualityComparer.Default.Equals(Canonical(candidate), target)) continue;
+                var range = Span(name.Identifier.Span);
+                if (peer is null) uses.Add(range);
+                else external.Add(new(peer.Uri, peer.Snapshot, range));
+            }
+        }
 
         static ISymbol Canonical(ISymbol s) =>
             (s is IMethodSymbol { ReducedFrom: { } method } ? method : s).OriginalDefinition;

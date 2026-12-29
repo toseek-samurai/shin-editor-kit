@@ -25,6 +25,8 @@ public sealed class LspTests
         public TaskCompletionSource Response { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public object? Preview { get; set; }
         public object? Candidates { get; set; }
+        public object? Actions { get; set; }
+        public bool Extended { get; set; }
         public bool Delayed { get; set; }
         public string Encoding { get; set; } = "utf-16";
         public int Mode { get; set; } = 2;
@@ -40,6 +42,7 @@ public sealed class LspTests
             {
                 new { uri = MainUri, range = Range(4, 9) }, new { uri = "file:///outside.cpp", range = Range(4, 9) }
             });
+            Map("textDocument/codeAction", (JsonElement _) => JsonSerializer.SerializeToElement(Actions));
             Map("textDocument/completion", (JsonElement _) => JsonSerializer.SerializeToElement(Candidates));
             Map("textDocument/semanticTokens/full", (JsonElement _) => new { data = new[] { 0, 0, 3, 1, 0, 0, 4, 5, 0, 0 } });
             server.AddLocalRpcMethod("shutdown", () => { });
@@ -52,7 +55,7 @@ public sealed class LspTests
         public Task<LspSession> OpenAsync(CancellationToken token, TimeSpan? timeout = null, EditorDocument? source = null) =>
             LspSession.ConnectAsync(new(AppContext.BaseDirectory,
                 [new("sample.cpp", "cpp", source ?? Source), new("sample.hpp", "cpp", Header)])
-                { Timeout = timeout ?? TimeSpan.FromSeconds(4) },
+                { Timeout = timeout ?? TimeSpan.FromSeconds(4), EnableEditProposals = Extended },
                 inbound.Writer.AsStream(), outbound.Reader.AsStream(), token);
 
         private JsonElement Initialize(JsonElement _) => JsonSerializer.SerializeToElement(new
@@ -60,7 +63,7 @@ public sealed class LspTests
             capabilities = new
             {
                 positionEncoding = Encoding, textDocumentSync = Mode, renameProvider = true,
-                definitionProvider = true, referencesProvider = true, completionProvider = new { },
+                definitionProvider = true, referencesProvider = true, codeActionProvider = true, completionProvider = new { },
                 semanticTokensProvider = new { full = true, legend = new { tokenTypes = new[] { "variable", "class" } } }
             }
         });
@@ -208,6 +211,43 @@ public sealed class LspTests
         Assert.True(reports.GetDiagnostics(peer.Header.Snapshot).IsDefault);
         peer.Source.Replace(default, default, " ");
         Assert.True(reports.GetDiagnostics(peer.Source.Snapshot).IsDefault);
+    }
+
+    [Fact]
+    public async Task ExplicitEditModeTranslatesNumberedStopsAndLocalActionsOnly()
+    {
+        using var peer = new Peer { Extended = true };
+        var import = new { range = Range(0, 0), newText = "static " };
+        peer.Candidates = new object[]
+        {
+            new { label = "call", insertTextFormat = 2, insertText = "sum(${1:x}, ${2:y})$0",
+                textEdit = new { range = Range(4, 9), newText = "sum(${1:x}, ${2:y})$0" }, additionalTextEdits = new[] { import } },
+            new { label = "variable", insertTextFormat = 2, insertText = "$CLIPBOARD" },
+            new { label = "overlap", additionalTextEdits = new[] { new { range = Range(3, 7), newText = "x" } } }
+        };
+        var edit = new { changes = new Dictionary<string, object> { [peer.MainUri] = new[] { import } } };
+        peer.Actions = new object[]
+        {
+            new { title = "safe", kind = "quickfix", edit },
+            new { title = "command", kind = "quickfix", edit, command = new { } },
+            new { title = "other", kind = "quickfix", edit = new { changes = new Dictionary<string, object>
+                { [peer.HeaderUri] = new[] { import } } } }
+        };
+        await using var client = await peer.OpenAsync(Stop);
+        var language = client.GetLanguage(peer.Source);
+        var request = new CompletionRequest(peer.Source.Snapshot, 5);
+        var action = Assert.Single(await language.CodeActions!.GetActionsAsync(request.Snapshot, new(5, 0), Stop));
+        var item = Assert.Single(await language.Completion!.CompleteAsync(request, Stop));
+        using var view = new EditorSession(peer.Source);
+        view.MoveTo(new(0, 5));
+        Assert.True(request.TryApply(view, item));
+        Assert.Equal("static int sum(x, y);", peer.Source.GetLine(0));
+        Assert.Equal("x", view.SelectedText);
+        Assert.True(view.MoveSnippet());
+        Assert.Equal("y", view.SelectedText);
+        Assert.False(action.TryApply(peer.Source));
+        view.Undo();
+        Assert.Equal("int total;", peer.Source.GetLine(0));
     }
 
     [Fact]

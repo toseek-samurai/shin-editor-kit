@@ -18,6 +18,29 @@ public sealed class CSharpTests
         """;
 
     [Fact]
+    public async Task RegisteredRoslynPeersAreBoundToExactProjectText()
+    {
+        const string first = "class Counter { public int Count; int X() => Count; }";
+        const string second = "class B { int Get(Counter a) => a.Count; }";
+        var file = CSharpSyntaxTree.ParseText(first, cancellationToken: Stop);
+        var current = CSharpSyntaxTree.ParseText(second, cancellationToken: Stop);
+        var project = CSharpCompilation.Create("Counters", [file, current],
+            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]);
+        var external = new EditorDocument(first);
+        var buffer = new CSharpBuffer(file, new Uri("memory://project/counter.cs"), external.Snapshot);
+        var language = CSharpLanguage.CreateProject(project, current, buffer);
+        var view = new EditorDocument(second).Snapshot;
+        var targets = await language.Navigation!.GetTargetsAsync(view,
+            second.LastIndexOf("Count", StringComparison.Ordinal), Stop);
+        Assert.Equal(first.IndexOf("Count;", StringComparison.Ordinal), targets!.ExternalDefinition!.Span.Start);
+        Assert.Same(external.Snapshot, Assert.Single(targets.ExternalReferences).Snapshot);
+        external.Replace(default, default, " ");
+        Assert.NotSame(external.Snapshot, targets.ExternalDefinition.Snapshot);
+        Assert.Throws<ArgumentException>(() => CSharpLanguage.CreateProject(project, current,
+            buffer with { Snapshot = external.Snapshot }));
+    }
+
+    [Fact]
     public async Task Project_symbols_and_diagnostics_apply_only_to_the_edited_tree()
     {
         var code = CSharpSyntaxTree.ParseText("class External { public string Title => \"Hello\"; }", cancellationToken: Stop);

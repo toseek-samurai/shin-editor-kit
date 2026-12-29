@@ -6,7 +6,7 @@ using SqlParser.Tokens;
 
 namespace EditorKit.Sql;
 
-/// <summary>Offline, schema-aware SQL services. No catalog discovery, query execution or connection strings.</summary>
+/// <summary>Schema-aware SQL services. No database access, query execution or connection strings.</summary>
 public static class SqlLanguage
 {
     /// <summary>Create a PostgreSQL catalog without index metadata from a simple list of names.</summary>
@@ -24,20 +24,97 @@ public static class SqlLanguage
         return new(provider, provider);
     }
 
+    /// <summary>Local completion followed by an optional host lookup on an explicit command.
+    /// The callback receives only the requested identifiers. Its results do not change the catalog.</summary>
+    public static EditorLanguage CreateWithLookup(SqlCatalog catalog, SqlNameProvider fetch, params ISqlValidator[] validators)
+    {
+        ArgumentNullException.ThrowIfNull(fetch);
+        var language = Create(catalog, validators);
+        var provider = (ISqlCompletionProvider)language.Completion!;
+        return language with { Completion = new CompletionSources(provider, new SqlCatalogCompletion(provider, catalog, fetch)) };
+    }
+
+    internal static bool PlainName(string value) => value.Length != 0 &&
+        (char.IsLetter(value[0]) || value[0] == '_') && value.All(c => char.IsLetterOrDigit(c) || c is '_' or '$');
+
+    /// <summary>Decode a single schema-qualified identifier. Does not accept comments,
+    /// expressions, trailing tokens or partially quoted names.</summary>
+    public static bool TryParseQualifiedName(string text, SqlDialect dialect, out string schema, out string table)
+    {
+        schema = table = "";
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 4096 || text.Any(char.IsControl)) return false;
+        var rest = text.AsSpan().Trim();
+        if (!TakeName(ref rest, dialect, out var owner) || rest.IsEmpty || rest[0] != '.') return false;
+        rest = rest[1..].TrimStart();
+        if (!TakeName(ref rest, dialect, out var name) || !rest.IsEmpty) return false;
+        schema = owner;
+        table = name;
+        return true;
+    }
+
+    private static bool TakeName(ref ReadOnlySpan<char> text, SqlDialect dialect, out string name)
+    {
+        name = "";
+        if (text.IsEmpty) return false;
+        char quote = text[0];
+        if (quote != '"' && !(dialect == SqlDialect.ClickHouse && quote == '\u0060'))
+        {
+            int end = text.IndexOf('.');
+            if (end < 0) end = text.Length;
+            name = text[..end].TrimEnd().ToString();
+            if (!PlainName(name)) return false;
+            if (dialect == SqlDialect.PostgreSql) name = name.ToLowerInvariant();
+            text = text[end..];
+            return true;
+        }
+        var decoded = new System.Text.StringBuilder();
+        for (int i = 1; i < text.Length; i++)
+        {
+            char ch = text[i];
+            if (dialect == SqlDialect.ClickHouse && ch == '\\')
+            {
+                if (++i == text.Length || text[i] != quote && text[i] != '\\') return false;
+                ch = text[i];
+            }
+            else if (ch == quote)
+            {
+                if (i + 1 == text.Length || text[i + 1] != quote)
+                {
+                    name = decoded.ToString();
+                    text = text[(i + 1)..].TrimStart();
+                    return name.Length > 0;
+                }
+                i++;
+            }
+            decoded.Append(ch);
+        }
+        return false;
+    }
+
     private sealed record Revision(LanguageAnalysis Base, SqlScope? Scope = null, string? Source = null, Dialect? Dialect = null)
     {
         public LanguageAnalysis? Validated;
     }
 
-    private sealed class Provider(Schema schema, ISqlValidator[] rules) : ILanguageAnalyzer, ICompletionProvider
+    private sealed class Provider(Schema schema, ISqlValidator[] rules) : ILanguageAnalyzer, ISqlCompletionProvider
     {
         private readonly LanguageRevisionCache<Revision> cache = new((source, token) => Parse(source, schema, token));
 
         public bool IsTrigger(char typed) => typed is '.' or ':' or '_' || char.IsLetterOrDigit(typed);
 
-        public ValueTask<ImmutableArray<CompletionItem>> CompleteAsync(CompletionRequest request, CancellationToken token) =>
-            cache.Get(request.Snapshot, token).Scope?.CompleteAsync(request, token)
-            ?? new ValueTask<ImmutableArray<CompletionItem>>(ImmutableArray<CompletionItem>.Empty);
+        public SqlNameLookup? GetLookup(CompletionRequest request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return cache.Get(request.Snapshot, cancellationToken).Scope?.GetLookup(request, cancellationToken);
+        }
+
+        public ValueTask<ImmutableArray<CompletionItem>> CompleteAsync(CompletionRequest request, CancellationToken token)
+        {
+            var revision = cache.Get(request.Snapshot, token);
+            if (schema.Parameters.Members(request, revision.Base) is { } items) return new(items);
+            return revision.Scope?.CompleteAsync(request, token)
+                ?? new ValueTask<ImmutableArray<CompletionItem>>(ImmutableArray<CompletionItem>.Empty);
+        }
 
         public ValueTask<LanguageAnalysis> AnalyzeAsync(TextSnapshot snapshot, CancellationToken token)
         {
@@ -60,6 +137,7 @@ public static class SqlLanguage
     internal sealed class Schema
     {
         public SqlCatalog Catalog { get; }
+        public SqlParameterNames Parameters { get; }
         private readonly Dictionary<(string? Schema, string Name), SqlTable> qualified = [];
         private readonly Dictionary<string, SqlTable?> names = [];
         private readonly Dictionary<SqlTable, Dictionary<string, SqlColumn>> columns = [];
@@ -69,6 +147,7 @@ public static class SqlLanguage
             Catalog = catalog;
             if (!Enum.IsDefined(catalog.Dialect) || catalog.Tables.IsDefault || catalog.Parameters.IsDefault)
                 throw new ArgumentException("Expected a dialect and initialized catalog arrays.", nameof(catalog));
+            Parameters = new(catalog.Parameters);
             foreach (var table in catalog.Tables)
             {
                 ArgumentException.ThrowIfNullOrWhiteSpace(table.Name);

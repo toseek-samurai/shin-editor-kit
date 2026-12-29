@@ -14,6 +14,8 @@ public sealed partial class MainWindow
     private Task searchTask = Task.CompletedTask;
     private bool matchCase;
     private bool wholeWord;
+    private bool pattern;
+    private string? searchError;
 
     private void ConfigureFindBar()
     {
@@ -27,6 +29,12 @@ public sealed partial class MainWindow
         {
             matchCase = !matchCase;
             CaseButton.Classes.Set("current", matchCase);
+            QueueSearch(select: true);
+        };
+        PatternButton.Click += (_, _) =>
+        {
+            pattern = !pattern;
+            PatternButton.Classes.Set("current", pattern);
             QueueSearch(select: true);
         };
         WordButton.Click += (_, _) =>
@@ -85,6 +93,7 @@ public sealed partial class MainWindow
         if (searchView is not null) searchView.Matches = null;
         searchView = null;
         searched = null;
+        searchError = null;
     }
 
     private void CloseSearch()
@@ -114,10 +123,13 @@ public sealed partial class MainWindow
         bool select, CancellationTokenSource request)
     {
         var token = request.Token;
+        bool regex = pattern;
         try
         {
             await Task.Delay(90, token);
-            var results = await Task.Run(() => SearchResults.Find(basis, query, exact, word, token), token);
+            var results = await Task.Run(() => regex
+                ? SearchResults.FindPattern(basis, query, exact, word, token)
+                : SearchResults.Find(basis, query, exact, word, token), token);
             if (request != pending || view != active || basis != view.Document?.Snapshot) return;
             pending = null;
             view.Matches = results;
@@ -125,6 +137,19 @@ public sealed partial class MainWindow
             RefreshFindBar();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception error) when (regex && error is ArgumentException or NotSupportedException or
+            InvalidOperationException or System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            if (request != pending || view != active || basis != view.Document?.Snapshot) return;
+            pending = null;
+            searchError = error switch
+            {
+                ArgumentOutOfRangeException or InvalidOperationException => "Search limit",
+                System.Text.RegularExpressions.RegexMatchTimeoutException => "Timed out",
+                _ => "Invalid pattern"
+            };
+            RefreshFindBar();
+        }
         finally
         {
             if (pending == request) pending = null;
@@ -200,7 +225,7 @@ public sealed partial class MainWindow
         ReplaceAllButton.IsEnabled = found && !active.IsReadOnly && results!.FitsHistory(text, all: true);
         int currentIndex = found ? CurrentMatch(results!) : -1;
         MatchCount.Text = pending is not null ? "Searching..."
-            : results is null ? "" : !found ? "No matches"
+            : results is null ? searchError ?? "" : !found ? "No matches"
             : !active.IsReadOnly && !ReplaceAllButton.IsEnabled ? "Undo limit"
             : currentIndex < 0 ? $"{results.Count:N0} matches"
             : $"{currentIndex + 1:N0} / {results.Count:N0}";

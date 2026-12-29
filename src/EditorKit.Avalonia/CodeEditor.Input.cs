@@ -14,6 +14,9 @@ public sealed partial class CodeEditor
     private static readonly KeyModifiers Shortcut = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
     private static readonly KeyModifiers WordModifier = OperatingSystem.IsMacOS() ? KeyModifiers.Alt : KeyModifiers.Control;
     private bool dragging;
+    private EditorLanguage? ActiveLanguage => Language;
+    private bool AcceptsCommands => IsEffectivelyEnabled;
+    private void Transfer(Key key) => _ = ClipboardAsync(key);
 
     /// <summary>Undo the last shared transaction and reveal its endpoint.</summary>
     public void Undo() { session?.Undo(); Reveal(); }
@@ -113,8 +116,10 @@ public sealed partial class CodeEditor
     {
         if (session is null || IsReadOnly || input.Resetting || string.IsNullOrEmpty(e.Text)) return;
         bool inCall = IsSignatureHelpOpen || signatureWorker.IsBusy;
+        bool composition = IsComposing;
         input.Commit();
-        session.Insert(e.Text);
+        if (!AutoPairBrackets || composition || e.Text.Length != 1 || !session.TryTypeBracket(e.Text[0], Analysis))
+            session.Insert(e.Text);
         Reveal();
         e.Handled = true;
         if (Selections.Length == 1 && e.Text.Length == 1 && Language?.Completion is { } provider)
@@ -128,7 +133,7 @@ public sealed partial class CodeEditor
             }
             if (trigger)
             {
-                ShowCompletions();
+                ShowCompletions(isExplicit: false);
                 return;
             }
         }
@@ -140,7 +145,17 @@ public sealed partial class CodeEditor
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (session is null || visual.Count == 0 || input.Preedit.Length > 0) return;
-        if (LanguageKey(e) || ServiceKey(e) || SelectionKey(e))
+        if (PopupKey(e) || SnippetKey(e.Key, e.KeyModifiers))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (Keymap.Dispatch(this, e.Key, e.KeyModifiers) is { } handled)
+        {
+            e.Handled = handled;
+            return;
+        }
+        if (SelectionKey(e))
         {
             e.Handled = true;
             return;
@@ -163,12 +178,6 @@ public sealed partial class CodeEditor
         var pages = Math.Max(1, (int)(viewportHeight / RowHeight) - 1);
         switch (e.Key)
         {
-            case Key.A when command: session.Select(default, document.End); break;
-            case Key.D when command && !shift: session.Duplicate(); break;
-            case Key.Z when command && shift: session.Redo(); break;
-            case Key.Z when command: session.Undo(); break;
-            case Key.Y when command: session.Redo(); break;
-            case Key.C or Key.X or Key.V when command: _ = ClipboardAsync(e.Key); break;
             case Key.Home when command:
             case Key.Up when command: session.MoveTo(default, shift); break;
             case Key.End when command:
@@ -195,6 +204,7 @@ public sealed partial class CodeEditor
             case Key.Tab when !command && !document.IsReadOnly:
                 session.Indent(outdent: shift, tabSize: TabSize);
                 break;
+            case Key.Back when !command && AutoPairBrackets && session.TryDeleteBracketPair(Analysis): break;
             case Key.Back or Key.Delete when !command: session.Delete(e.Key == Key.Back); break;
             case Key.Escape when session.HasSelection: session.MoveTo(Caret); break;
             default: return;

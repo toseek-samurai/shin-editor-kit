@@ -40,10 +40,7 @@ public sealed partial class MainWindow
         ViewA.Select(new(4, 2), new(4, 2));
         Type(ViewA, "\n  ");
         ViewA.Select(new(4, 2), new(4, 2));
-        ViewA.RaiseEvent(new KeyEventArgs
-        {
-            RoutedEvent = InputElement.KeyDownEvent, Key = Key.Space, KeyModifiers = KeyModifiers.Control
-        });
+        Press(ViewA, Key.Space, KeyModifiers.Control);
         await Until(() => ViewA.IsCompletionOpen && ViewA.Analysis is not null, "Explicit completion");
         Press(ViewA, Key.Down);
         await Task.Delay(120);
@@ -68,6 +65,11 @@ public sealed partial class MainWindow
         Check(ViewA.Caret.Line == 4 && ViewA.IsHoverOpen, "Navigate to error");
         await Task.Delay(80);
         save("json-error");
+        Check(ViewA.QuickFixesAtCaret.Length == 3 && ViewA.TryExecute(EditorCommand.QuickFix), "Choose a JSON alternative");
+        Press(ViewA, Key.Down);
+        Press(ViewA, Key.Enter);
+        Check(doc.GetLine(4).Contains("\"light\""), "Second correction applied explicitly");
+        ViewA.Undo();
         ViewA.Undo();
         ViewA.Undo();
         Check(doc.GetLine(4) == "  \"m", "One undo restores the incomplete key");
@@ -114,9 +116,72 @@ public sealed partial class MainWindow
         await Until(() => calls > 0, "Empty token stream keeps host highlighting");
         ViewA.Highlighter = null;
         ViewA.Language = null;
+        await CheckCommandsAsync();
         Console.WriteLine("JSON language smoke passed: folds, completion, snippets, diagnostics, cancellation.");
         await CheckOrbitAsync(save);
         await CheckInjectionsAsync(save);
+    }
+
+    private async Task CheckCommandsAsync()
+    {
+        var doc = current.Document;
+        ViewA.Focus();
+        ViewA.AutoPairBrackets = true;
+        Type(ViewA, "(");
+        Check(doc.GetText() == "()" && ViewA.Caret.Column == 1, "Opt-in bracket typing");
+        Press(ViewA, Key.Back);
+        Check(doc.Length == 0, "Paired backspace");
+        ViewA.AutoPairBrackets = false;
+
+        var templates = new Templates();
+        ViewA.Language = new(Completion: templates);
+        Type(ViewA, "x");
+        await Until(() => templates.Explicit.HasValue, "Typing requested completion");
+        Check(templates.Explicit == false, "Typing is not an explicit command");
+        Press(ViewA, Key.Escape);
+        ViewA.Undo();
+        var later = new SlowLanguage();
+        ViewA.Language = new(Completion: new CompletionSources(templates, later));
+        ViewA.ShowCompletions();
+        await Until(() => ViewA.IsCompletionOpen && later.Completing.Task.IsCompleted, "Local results before slow provider");
+        Check(templates.Explicit == true, "Explicit completion reached both providers");
+        Press(ViewA, Key.Down);
+        later.Finish.SetResult();
+        await Until(() => later.Returned, "Slow provider returned");
+        await Task.Delay(80);
+        Press(ViewA, Key.Enter);
+        Check(ViewA.SelectedText == "name", "Progress preserves the selected template");
+        Type(ViewA, "total");
+        Press(ViewA, Key.Tab);
+        Check(ViewA.SelectedText == "value", "Next field follows a longer edit");
+        Press(ViewA, Key.Tab, KeyModifiers.Shift);
+        Check(ViewA.SelectedText == "total", "Previous field");
+        Press(ViewA, Key.Escape);
+        ViewB.Undo();
+        ViewB.Undo();
+        Check(doc.Length == 0, "Peer undo restored the buffer");
+
+        ViewA.Language = PaletteSchema.Language;
+        Type(ViewA, "{\"version\":2}");
+        Check(ViewA.TryExecute(EditorCommand.Format), "Format requested");
+        await Until(() => doc.LineCount == 3, "Format returned asynchronously");
+        ViewB.Undo();
+        Check(doc.GetText() == "{\"version\":2}", "Single format undo");
+        ViewB.Undo();
+        ViewA.Language = null;
+        Console.WriteLine("Commands passed: brackets, progressive suggestions, field traversal, format and undo.");
+    }
+
+    private sealed class Templates : ICompletionProvider
+    {
+        public bool? Explicit { get; private set; }
+        public bool IsTrigger(char typed) => typed == 'x';
+        public ValueTask<ImmutableArray<CompletionItem>> CompleteAsync(CompletionRequest request, CancellationToken token)
+        {
+            Explicit = request.IsExplicit;
+            return new([new("first", default, "first"),
+                new("assignment", default, "name = value", Placeholder: new(0, 4)) { AdditionalStops = [new(7, 5)] }]);
+        }
     }
 
     private async Task CheckInjectionsAsync(Action<string> save)
@@ -189,10 +254,7 @@ public sealed partial class MainWindow
         save("orbit-fix");
         Press(ViewA, Key.Escape);
         Check(!ViewA.IsQuickFixOpen && doc.Snapshot == before, "Dismiss without mutation");
-        ViewA.RaiseEvent(new KeyEventArgs
-        {
-            RoutedEvent = InputElement.KeyDownEvent, Key = Key.OemPeriod, KeyModifiers = KeyModifiers.Control
-        });
+        Press(ViewA, Key.OemPeriod, KeyModifiers.Control);
         Check(ViewA.IsQuickFixOpen, "Quick fix shortcut");
         Press(ViewA, Key.Enter);
         await Until(() => ViewA.Analysis?.Diagnostics.Length == 0, "Reanalyze after correction");

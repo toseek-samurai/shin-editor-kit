@@ -10,7 +10,6 @@ public sealed partial class CodeEditor
 {
     private ImmutableArray<EditorSelection> dragBase;
     private TextPoint dragAnchor;
-    private (double X, int Row)? columnOrigin;
     private double? stackX;
     private double[]? desiredXs;
     private CancellationTokenSource? occurrenceRequest;
@@ -105,11 +104,6 @@ public sealed partial class CodeEditor
             ClearSecondarySelections();
             return true;
         }
-        if (e.Key == Key.I && e.KeyModifiers == (KeyModifiers.Alt | KeyModifiers.Shift))
-        {
-            if (session!.AddCaretsToLineEnds()) Reveal();
-            return true;
-        }
         if (e.Key is Key.Up or Key.Down && e.KeyModifiers == (Shortcut | KeyModifiers.Alt))
         {
             int row = CaretRow + (e.Key == Key.Up ? -1 : 1);
@@ -175,18 +169,7 @@ public sealed partial class CodeEditor
     private void DragSelection(Point point, TextPoint hit)
     {
         if (session is null) return;
-        if (columnOrigin is { } origin)
-        {
-            int row = RowAt(point.Y);
-            if (origin.Row >= visual.Count) return;
-            int first = Math.Min(row, origin.Row);
-            int count = Math.Abs(row - origin.Row) + 1;
-            if (count > EditorSession.MaximumSelections) return;
-            var ranges = new EditorSelection[count];
-            for (int i = 0; i < count; i++)
-                ranges[i] = new(Hit(first + i, origin.X), Hit(first + i, point.X - TextLeft));
-            session.SetSelections(ranges, row - first);
-        }
+        if (columnOrigin is { } origin) SelectColumns(origin, point);
         else if (!dragBase.IsDefault)
         {
             if (dragBase.Length == EditorSession.MaximumSelections || hit == dragAnchor) return;
@@ -280,7 +263,7 @@ public sealed partial class CodeEditor
         {
             if (range.Caret == Caret || visual.IndexOf(range.Caret, trailing) != index) continue;
             var x = TextLeft + row.X(range.Caret.Column);
-            context.FillRectangle(Colors.Caret, new Rect(x, y + 2, 1.6, RowHeight - 4));
+            context.FillRectangle(Colors.Accent, new Rect(x, y + 2, 1.6, RowHeight - 4));
         }
     }
 }

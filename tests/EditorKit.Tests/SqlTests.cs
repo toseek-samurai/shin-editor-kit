@@ -33,6 +33,149 @@ public sealed class SqlTests
         return await SqlLanguage.Create(catalog ?? Catalog).Completion!.CompleteAsync(new(doc.Snapshot, at), Stop);
     }
 
+    private static SqlNameLookup? Lookup(string sql, SqlCatalog? catalog = null)
+    {
+        var snapshot = new EditorDocument(sql.Replace("|", "")).Snapshot;
+        var sqlLanguage = SqlLanguage.Create(catalog ?? new SqlCatalog(SqlDialect.PostgreSql, []));
+        var provider = Assert.IsAssignableFrom<ISqlCompletionProvider>(sqlLanguage.Completion);
+        return provider.GetLookup(new(snapshot, sql.IndexOf('|')), Stop);
+    }
+
+    [Theory]
+    [InlineData("select * from prod|ucts", "prod", null, null, "products")]
+    [InlineData("select * from Sales.pr|", "pr", "sales", null, "Sales.pr")]
+    [InlineData("select * from x join \"Sales.1\".|", "", "Sales.1", null, "\"Sales.1\".")]
+    [InlineData("select p.na|me from \"Sales\".\"Orders\" p", "na", "Sales", "Orders", "name")]
+    [InlineData("select p.| from orders p join cart c on p.id=c.id", "", null, "orders", "")]
+    [InlineData("with x as (select p.| from raw.orders p) select * from x", "", "raw", "orders", "")]
+    [InlineData("select * from orders where pr|", "pr", null, "orders", "pr")]
+    [InlineData("select 1 union all select p.| from shop.prices p", "", "shop", "prices", "")]
+    public void Catalog_lookup_uses_the_current_block_and_physical_name(string sql, string prefix,
+        string? schema, string? table, string replacement)
+    {
+        var lookup = Assert.IsType<SqlNameLookup>(Lookup(sql));
+        Assert.Equal((prefix, schema, table), (lookup.Prefix, lookup.Schema, lookup.Table));
+        Assert.Equal(replacement, sql.Replace("|", "").Substring(lookup.Replacement.Start, lookup.Replacement.Length));
+    }
+
+    [Theory]
+    [InlineData("select 1 -- from prod|")]
+    [InlineData("select 'from foo|'")]
+    [InlineData("select * from sales /* note */ .pr|")]
+    [InlineData("select :account| from accounts")]
+    [InlineData("select a.| from users a join orders a on true")]
+    [InlineData("select x.| from (select id from users) x")]
+    [InlineData("with x as (select id from users) select x.| from x")]
+    [InlineData("select p.| from generate_series(1,2) p")]
+    [InlineData("select x.| from users y")]
+    [InlineData("select 1; select p.| from products p")]
+    public void Catalog_lookup_does_not_guess_a_table(string sql) => Assert.Null(Lookup(sql));
+
+    [Fact]
+    public void OnlyCompleteMetadataCanEstablishMissingIndexes()
+    {
+        var known = new SqlIndexMetadata("pk", ["id"], "btree", true, false, false, true);
+        Assert.True(Assert.Single(SqlIndex.FromMetadata([known], true)!.Value).IsUnique);
+        Assert.Empty(SqlIndex.FromMetadata([], true)!.Value);
+        Assert.Null(SqlIndex.FromMetadata([], false));
+        foreach (var uncertain in new[] { known with { Method = "hash" }, known with { Expression = true },
+                     known with { Partial = null }, known with { Valid = false }, known with { Keys = [] } })
+            Assert.Null(SqlIndex.FromMetadata([known, uncertain], true));
+        Assert.Equal("Primary key / NOT NULL", SqlColumn.FromMetadata("id", "uuid", true, true, false).Description);
+    }
+
+    [Fact]
+    public async Task DottedParametersAreHostDefinedAndNotTableLookups()
+    {
+        int calls = 0;
+        var language = SqlLanguage.CreateWithLookup(new SqlCatalog(SqlDialect.PostgreSql, [])
+        {
+            Parameters = [new("session.workspace.id", "uuid") { Description = "Selected workspace" }, new("limit")]
+        }, (_, _) => { calls++; return new([]); });
+        foreach (var line in new[] { "select ':session.workspace.'", "select 1 -- :session.workspace.",
+                     "select 1::session.workspace.", "select :session.unknown." })
+            Assert.Empty(await language.Completion!.CompleteAsync(new(new EditorDocument(line).Snapshot, line.Length)
+                { IsExplicit = true }, Stop));
+
+        const string source = "select :session.workspace.iD::uuid";
+        int at = source.IndexOf("iD", StringComparison.Ordinal);
+        var field = Assert.Single(await language.Completion!.CompleteAsync(new(new EditorDocument(source).Snapshot, at + 1)
+            { IsExplicit = true }, Stop));
+        Assert.Equal("id", field.Label);
+        Assert.Equal("Selected workspace", field.Description);
+        Assert.Equal(new TextSpan(at, 2), field.Replacement);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task LookupIsExplicitAndCannotOfferAnExpressionAsAnIdentifier()
+    {
+        var requests = new List<SqlNameRequest>();
+        var language = SqlLanguage.CreateWithLookup(new SqlCatalog(SqlDialect.PostgreSql, []), (query, _) =>
+        {
+            requests.Add(query);
+            return new([new("Title", "\"Title\"", "text"), new("Total", "Total + 1", "int")]);
+        });
+        var text = new EditorDocument("select t.T from \"Test.DB\".items t").Snapshot;
+        var request = new CompletionRequest(text, 10);
+        Assert.Empty(await language.Completion!.CompleteAsync(request, Stop));
+        Assert.Empty(requests);
+        var result = Assert.Single(await language.Completion.CompleteAsync(request with { IsExplicit = true }, Stop));
+        Assert.Equal(new SqlNameRequest("T", "\"Test.DB\".\"items\""), Assert.Single(requests));
+        Assert.Equal("\"Title\"", result.InsertText);
+    }
+
+    [Theory]
+    [InlineData(SqlDialect.PostgreSql, "\"East.1\".Products", "East.1", "products")]
+    [InlineData(SqlDialect.PostgreSql, "\"Sales\"\"A\".\"Order\"", "Sales\"A", "Order")]
+    [InlineData(SqlDialect.ClickHouse, "\u0060East.1\u0060.\u0060Table\u0060", "East.1", "Table")]
+    public void QualifiedNamesAreNotSplitOnQuotedDots(SqlDialect dialect, string text, string ns, string relation)
+    {
+        Assert.True(SqlLanguage.TryParseQualifiedName(text, dialect, out var schema, out var name));
+        Assert.Equal((ns, relation), (schema, name));
+        foreach (var tail in new[] { ".other", ";", " -- comment", " foo", "()" })
+            Assert.False(SqlLanguage.TryParseQualifiedName(text + tail, dialect, out _, out _));
+    }
+
+    [Fact]
+    public void Catalog_lookup_respects_completeness_ambiguity_and_dialect()
+    {
+        Assert.Null(Lookup("select * from pr|", Catalog));
+        Assert.Null(Lookup("select p.| from products p", Catalog));
+        Assert.Null(Lookup("select p.| from products p", new SqlCatalog(SqlDialect.PostgreSql,
+            [Products, Products with { Schema = "other" }])));
+        var partial = new SqlCatalog(SqlDialect.ClickHouse, [new("Events", [], "Stats") { ColumnsComplete = false }]);
+        var target = Assert.IsType<SqlNameLookup>(Lookup("select e.| from Stats.Events e FINAL", partial));
+        Assert.Equal(("Stats", "Events"), (target.Schema, target.Table));
+    }
+
+    [Theory]
+    [InlineData("with recent as (select p.id, p.title as label from products p) select r.| from recent r", "label", "title")]
+    [InlineData("with ids(code) as (select id from products) select i.| from ids as i", "code", "id")]
+    [InlineData("select x.| from (select p.title as label, p.price from products p) x", "price", "title")]
+    [InlineData("select p.id from products p where exists (select p.| from orders p)", "product_id", "title")]
+    [InlineData("select p.id from products p union all select p.| from orders p", "product_id", "title")]
+    [InlineData("select p.| from products p union all select p.id from orders p", "title", "product_id")]
+    [InlineData("with r as (select id from products union select product_id from orders) select r.| from r", "id", "product_id")]
+    public async Task DerivedNamesAreConfinedToTheCaretBlock(string sql, string expected, string absent)
+    {
+        var hits = await Complete(sql);
+        Assert.Contains(hits, h => h.Label == expected);
+        Assert.DoesNotContain(hits, h => h.Label == absent);
+        Assert.DoesNotContain((await Analyze(sql.Replace("|", expected))).Diagnostics, d => d.Code == MissingKey);
+    }
+
+    [Fact]
+    public async Task DerivedNamesDoNotEscapeTheCatalogOrGuessAmbiguousProjections()
+    {
+        Assert.Empty(await Complete("with products as (select id, id from orders) select p.| from products p"));
+        Assert.Empty(await Complete("select p.| from products p; select o.id from orders o"));
+        Assert.Empty(await Complete("select x.| from (select * from products) x"));
+        Assert.Empty(await Complete("with x as (select id from products), x as (select price from products) select x.| from x"));
+        var prefix = string.Concat(Enumerable.Repeat("select id from products union all ", 128));
+        Assert.Empty(await Complete(prefix + "select p.| from products p"));
+    }
+
     [Theory]
     [InlineData("p.title = 'blue'", 1)]
     [InlineData("p.id = :productId::bigint", 0)]

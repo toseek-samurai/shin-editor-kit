@@ -10,14 +10,18 @@ using SyntaxToken = EditorKit.Core.SyntaxToken;
 
 namespace EditorKit.CSharp;
 
+/// <summary>Host-approved destination. URI is an opaque identity, never a request to read a file.</summary>
+public sealed record CSharpBuffer(SyntaxTree Tree, Uri Uri, TextSnapshot Snapshot);
+
 /// <summary>Roslyn-backed C# editing. The adapter never emits code or runs analyzers, builds or generators.</summary>
 public sealed partial class CSharpLanguage : ILanguageAnalyzer, ICompletionProvider, ISignatureHelpProvider,
-    ISymbolNavigationProvider
+    ISymbolNavigationProvider, IEditorFormatter
 {
     private const int MaxLength = 262_144;
     private static readonly Lazy<CSharpCompilation> Standalone = new(DefaultCompilation);
     private readonly CSharpCompilation? project;
     private readonly SyntaxTree? original;
+    private ImmutableArray<CSharpBuffer> peers = [];
     private readonly LanguageRevisionCache<Revision> cache;
 
     private sealed record Revision(CompilationUnitSyntax Root, SemanticModel Model)
@@ -39,7 +43,47 @@ public sealed partial class CSharpLanguage : ILanguageAnalyzer, ICompletionProvi
         if (document is not null && compilation?.ContainsSyntaxTree(document) != true)
             throw new ArgumentException("The source tree must belong to the supplied compilation.", nameof(document));
         var adapter = new CSharpLanguage(compilation, document);
-        return new(adapter, adapter) { Signatures = adapter, Navigation = adapter };
+        return new(adapter, adapter) { Signatures = adapter, Navigation = adapter, Formatter = adapter };
+    }
+
+    /// <summary>Bind one project revision to explicitly exposed peer buffers. Recreate for project changes.
+    /// Trees and snapshots must contain identical text. No paths are opened or inferred.</summary>
+    public static EditorLanguage CreateProject(CSharpCompilation compilation, SyntaxTree document,
+        params ReadOnlySpan<CSharpBuffer> peers)
+    {
+        ArgumentNullException.ThrowIfNull(compilation);
+        ArgumentNullException.ThrowIfNull(document);
+        if (!compilation.ContainsSyntaxTree(document) || peers.Length > 31)
+            throw new ArgumentException("Expected a project member and at most 31 peers.");
+        var trees = new HashSet<SyntaxTree> { document };
+        var uris = new HashSet<Uri>();
+        foreach (var peer in peers)
+        {
+            if (!peer.Uri.IsAbsoluteUri || !uris.Add(peer.Uri) || !trees.Add(peer.Tree) ||
+                !compilation.ContainsSyntaxTree(peer.Tree) || peer.Snapshot.Length > MaxLength ||
+                peer.Tree.Length != peer.Snapshot.Length || peer.Tree.GetText().ToString() != peer.Snapshot.GetText())
+                throw new ArgumentException("Expected unique, current project buffers.", nameof(peers));
+        }
+        var adapter = new CSharpLanguage(compilation, document) { peers = [.. peers] };
+        return new(adapter, adapter) { Signatures = adapter, Navigation = adapter, Formatter = adapter };
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<string?> FormatAsync(FormatRequest request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (request.Range.Length > MaxLength) return default;
+        var text = request.GetText();
+        var options = original?.Options as CSharpParseOptions;
+        var root = CSharpSyntaxTree.ParseText(text, options, cancellationToken: cancellationToken)
+            .GetCompilationUnitRoot(cancellationToken);
+        if (root.ContainsDiagnostics || root.ContainsDirectives) return default;
+        var replacement = root.NormalizeWhitespace(new string(' ', request.TabSize), request.NewLine).ToFullString();
+        if ((text.EndsWith('\n') || text.EndsWith('\r')) && !replacement.EndsWith(request.NewLine, StringComparison.Ordinal))
+            replacement += request.NewLine;
+        var formatted = CSharpSyntaxTree.ParseText(replacement, options, cancellationToken: cancellationToken);
+        if (!SyntaxFactory.AreEquivalent(root, formatted.GetRoot(cancellationToken))) return default;
+        return new(replacement);
     }
 
     private static CSharpCompilation DefaultCompilation()

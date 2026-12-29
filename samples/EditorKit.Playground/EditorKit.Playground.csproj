@@ -5,7 +5,7 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets/Lucide/lucide.ttf" />
     <None Update="Assets/Lucide/LICENSE" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="Assets/Cpp/*" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Assets/Cpp/*;Assets/TypeScript/*" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/EditorKit.Avalonia/EditorKit.Avalonia.csproj" />
     <ProjectReference Include="../../src/EditorKit.Json/EditorKit.Json.csproj" />
     <ProjectReference Include="../../src/EditorKit.Markdown/EditorKit.Markdown.csproj" />

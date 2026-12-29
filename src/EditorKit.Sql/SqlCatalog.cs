@@ -13,12 +13,42 @@ public enum SqlDialect
 }
 
 /// <summary>A physical name as stored in the catalog, not a quoted SQL fragment.</summary>
-public sealed record SqlColumn(string Name, string? DataType = null, string? Description = null);
+public sealed record SqlColumn(string Name, string? DataType = null, string? Description = null)
+{
+    /// <summary>Create display hints from structural facts. Null means unknown nullability.</summary>
+    public static SqlColumn FromMetadata(string name, string? type, bool primaryKey, bool indexed, bool? nullable)
+    {
+        string? key = primaryKey ? "Primary key" : indexed ? "Indexed" : null;
+        string? constraint = nullable switch { true => "Nullable", false => "NOT NULL", _ => null };
+        return new(name, type, key == null || constraint == null ? key ?? constraint : $"{key} / {constraint}");
+    }
+}
 
 /// <summary>Ordered key columns, excluding INCLUDE columns. Mark partial, expression or unsupported
 /// access paths as not simple. A usable non-simple index makes coverage uncertain.</summary>
 public sealed record SqlIndex(string Name, ImmutableArray<string> Keys, bool IsUsable = true,
-    bool IsSimpleBTree = true, bool IsUnique = false);
+    bool IsSimpleBTree = true, bool IsUnique = false)
+{
+    /// <summary>Build an advisory catalog only from complete, simple B-tree metadata.
+    /// Unknown, partial and expression indexes prevent absence claims for the table.</summary>
+    public static ImmutableArray<SqlIndex>? FromMetadata(IEnumerable<SqlIndexMetadata> indexes, bool complete)
+    {
+        if (!complete) return null;
+        var result = ImmutableArray.CreateBuilder<SqlIndex>();
+        foreach (var index in indexes)
+        {
+            if (!index.Valid || !string.Equals(index.Method, "btree", StringComparison.OrdinalIgnoreCase) ||
+                index.Partial != false || index.Expression != false ||
+                index.Keys.IsDefaultOrEmpty || index.Keys.Any(string.IsNullOrEmpty)) return null;
+            result.Add(new(index.Name, index.Keys, IsUnique: index.Unique));
+        }
+        return result.ToImmutable();
+    }
+}
+
+/// <summary>Observed index facts. Keys are ordered; unknown partial/expression flags stay null.</summary>
+public sealed record SqlIndexMetadata(string Name, ImmutableArray<string> Keys, string Method,
+    bool Valid, bool? Partial, bool? Expression, bool Unique = false);
 
 /// <summary>A relation visible to this editing context. Schema denotes a ClickHouse database when applicable.</summary>
 public sealed record SqlTable(string Name, ImmutableArray<SqlColumn> Columns, string? Schema = null)
@@ -34,7 +64,25 @@ public sealed record SqlTable(string Name, ImmutableArray<SqlColumn> Columns, st
 }
 
 /// <summary>A named placeholder without a value. Supply only names the editor may disclose.</summary>
-public sealed record SqlParameter(string Name, string? DataType = null);
+public sealed record SqlParameter(string Name, string? DataType = null)
+{
+    /// <summary>Display-only help for a named or dotted binding. Never supply actual values.</summary>
+    public string? Description { get; init; }
+}
+
+/// <summary>Unquoted names for a host catalog lookup. A null Table requests tables;
+/// otherwise request columns of that table. For tables Replacement includes the
+/// optional schema prefix: insert the complete qualified name. Never execute as SQL.</summary>
+public sealed record SqlNameLookup(string Prefix, string? Schema, string? Table, TextSpan Replacement);
+
+/// <summary>The completion provider returned by SqlLanguage.Create. Lookup planning uses
+/// the same cached dialect tokens and scopes as local completion and performs no I/O.</summary>
+public interface ISqlCompletionProvider : ICompletionProvider
+{
+    /// <summary>Return a missing catalog lookup, or null for local or ambiguous sites.
+    /// The host decides whether, when and under which permissions to fetch names.</summary>
+    SqlNameLookup? GetLookup(CompletionRequest request, CancellationToken cancellationToken);
+}
 
 /// <summary>Immutable metadata for one connection, principal and revision. Replace the language to change contexts.</summary>
 public sealed record SqlCatalog(SqlDialect Dialect, ImmutableArray<SqlTable> Tables)

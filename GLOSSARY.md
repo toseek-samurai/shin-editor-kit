@@ -28,7 +28,11 @@ A host application owns workspaces and persistence. EditorKit provides editable 
 
 **Rename preview**: Unapplied changes grouped by known document URI and original snapshot. The host owns confirmation and any subsequent writes.
 
-**Completion**: A proposed replacement at the current insertion point. It may select an editable part of the inserted text.
+**Completion**: A proposed replacement at the current insertion point. It can include additional changes to the same revision and a sequence of editable fields.
+
+**Snippet field**: An editable span relative to the inserted text, visited with Tab or Shift+Tab. It does not execute code.
+
+**Keymap**: The per-view mapping from native gestures to editor commands and optional host callbacks.
 
 **Quick fix**: An explicit, named correction for a diagnostic. It may cover several parts of the document and must leave the document unchanged if it cannot be applied in full.
 _Avoid_: Automatic repair, silent correction

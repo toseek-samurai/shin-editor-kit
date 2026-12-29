@@ -7,9 +7,11 @@ namespace EditorKit.Sql;
 
 // A tolerant outer SELECT scope for incomplete documents. The stricter AST pass
 // consumes its bindings only when it can confirm the same source shape.
-internal sealed class SqlScope(Schema schema, List<Part> words) : ICompletionProvider
+internal sealed class SqlScope(Schema schema, List<Part> words, IReadOnlyDictionary<string, SqlTable>? local = null,
+    IReadOnlyDictionary<int, SqlTable>? derived = null) : ICompletionProvider
 {
     private readonly Dictionary<string, SqlTable?> aliases = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string? Schema, string Name)> incompleteTables = new(StringComparer.Ordinal);
     private readonly HashSet<int> declarations = [];
     private readonly HashSet<int> relationStarts = [];
     private readonly List<SqlSource> sources = [];
@@ -18,6 +20,12 @@ internal sealed class SqlScope(Schema schema, List<Part> words) : ICompletionPro
     public SqlCatalog Catalog => schema.Catalog;
     public IReadOnlyList<Part> Parts => words;
     public bool IsSimple { get; private set; }
+
+    internal void BindForCompletion()
+    {
+        IsSimple = true;
+        ReadSources([]);
+    }
     public bool CanValidate => IsSimple && !incompleteScope && aliases.Count > 0;
     public ImmutableArray<SqlSource> Sources => CanValidate ? [.. sources] : [];
 
@@ -96,7 +104,10 @@ internal sealed class SqlScope(Schema schema, List<Part> words) : ICompletionPro
             declarations.Add(next);
             var name = words[next].Name!;
             var range = words[next].Span;
-            var table = schema.Table(ns, name, out bool ambiguous);
+            bool ambiguous = false;
+            var projection = derived?.GetValueOrDefault(range.Start) ??
+                             (ns is null ? local?.GetValueOrDefault(name) : null);
+            var table = projection ?? schema.Table(ns, name, out ambiguous);
             if (table is null)
             {
                 incompleteScope = true;
@@ -109,9 +120,16 @@ internal sealed class SqlScope(Schema schema, List<Part> words) : ICompletionPro
             if (!aliases.TryAdd(alias, table))
             {
                 aliases[alias] = null;
+                incompleteTables.Remove(alias);
                 incompleteScope = true;
             }
-            else if (table is not null) sources.Add(new(table, alias, range));
+            else
+            {
+                if (table is not null) sources.Add(new(table, alias, range));
+                if (projection is null && !ambiguous && table?.ColumnsComplete != true &&
+                    (table is not null || !Catalog.IsComplete))
+                    incompleteTables[alias] = (ns ?? Catalog.DefaultSchema, name);
+            }
         }
     }
 
@@ -135,10 +153,14 @@ internal sealed class SqlScope(Schema schema, List<Part> words) : ICompletionPro
         return result;
     }
 
-    public ValueTask<ImmutableArray<CompletionItem>> CompleteAsync(CompletionRequest request, CancellationToken token)
+    private enum SiteKind { Table, Column, Parameter }
+    private readonly record struct Site(SiteKind Kind, TextSpan Range, string Prefix,
+        string? Qualifier = null, int? SchemaStart = null);
+
+    private Site? Locate(CompletionRequest request)
     {
         var at = request.Offset;
-        if (!IsSimple || at < 0 || at > request.Snapshot.Length) return new(ImmutableArray<CompletionItem>.Empty);
+        if ((uint)at > request.Snapshot.Length) return null;
         int i = words.FindLastIndex(w => w.Span.Start < at);
         string prefix = "";
         var range = new TextSpan(at, 0);
@@ -148,28 +170,63 @@ internal sealed class SqlScope(Schema schema, List<Part> words) : ICompletionPro
             prefix = request.Snapshot.GetText(request.Snapshot.GetPoint(range.Start), request.Snapshot.GetPoint(at))
                 .TrimStart('"', '\u0060');
         }
-        var items = ImmutableArray.CreateBuilder<CompletionItem>();
-        if (i < 0) return new(items.ToImmutable());
+        if (i < 0) return null;
         var previous = words[i];
         if (previous.Token is Period && previous.Span.End == range.Start && i >= 1 &&
             words[i - 1].Name is { } qualifier)
         {
-            if (relationStarts.Contains(i - 2)) Tables(qualifier);
-            else if (aliases.GetValueOrDefault(qualifier) is { } table) Columns(table);
+            if (relationStarts.Contains(i - 2))
+            {
+                // Do not offer a qualified replacement across comments or whitespace.
+                if (words[i - 1].Span.End != previous.Span.Start) return null;
+                return new(SiteKind.Table, range, prefix, qualifier, words[i - 1].Span.Start);
+            }
+            if (i >= 2 && words[i - 2].Token is Period or Colon) return null;
+            return new(SiteKind.Column, range, prefix, qualifier);
         }
-        else if (previous.Token is Colon && previous.Span.End == range.Start)
+        if (previous.Token is Colon && previous.Span.End == range.Start)
+            return new(SiteKind.Parameter, range, prefix);
+        if (previous.Span.End <= range.Start && request.Snapshot.GetText(
+                request.Snapshot.GetPoint(previous.Span.End), request.Snapshot.GetPoint(range.Start)).AsSpan().IsWhiteSpace())
         {
-            foreach (var parameter in Catalog.Parameters)
-                Add(parameter.Name, parameter.Name, "parameter", parameter.DataType);
+            if (relationStarts.Contains(i)) return new(SiteKind.Table, range, prefix);
+            if (aliases.Count == 1 && relationStarts.Count == 1 &&
+                (previous.Is("select") || previous.Is("where") || previous.Is("and") || previous.Is("prewhere")))
+                return new(SiteKind.Column, range, prefix, aliases.Keys.First());
         }
-        else if (previous.Span.End <= range.Start && request.Snapshot.GetText(
-                     request.Snapshot.GetPoint(previous.Span.End), request.Snapshot.GetPoint(range.Start)).AsSpan().IsWhiteSpace())
+        return null;
+    }
+
+    public SqlNameLookup? GetLookup(CompletionRequest request, CancellationToken token)
+    {
+        if (!IsSimple) return SqlQueryBlocks.At(schema, words, request.Offset, token)?.GetLookup(request, token);
+        if (Locate(request) is not { } site) return null;
+        if (site.Kind == SiteKind.Column && incompleteTables.TryGetValue(site.Qualifier!, out var table))
+            return new(site.Prefix, table.Schema, table.Name, site.Range);
+        if (site.Kind != SiteKind.Table || Catalog.IsComplete) return null;
+        var span = site.Range;
+        if (site.SchemaStart is int start) span = new(start, span.End - start);
+        return new(site.Prefix, site.Qualifier, null, span);
+    }
+
+    public ValueTask<ImmutableArray<CompletionItem>> CompleteAsync(CompletionRequest request, CancellationToken token)
+    {
+        if (!IsSimple)
         {
-            if (relationStarts.Contains(i)) Tables(null);
-            else if (CanValidate && aliases.Count == 1 &&
-                     (previous.Is("select") || previous.Is("where") || previous.Is("and") || previous.Is("prewhere")))
-                Columns(aliases.Values.First()!);
+            var block = SqlQueryBlocks.At(schema, words, request.Offset, token);
+            return block?.CompleteAsync(request, token) ?? new(ImmutableArray<CompletionItem>.Empty);
         }
+        if (Locate(request) is not { } site) return new(ImmutableArray<CompletionItem>.Empty);
+        var range = site.Range;
+        string prefix = site.Prefix;
+        var items = ImmutableArray.CreateBuilder<CompletionItem>();
+        if (site.Kind == SiteKind.Table) Tables(site.Qualifier);
+        else if (site.Kind == SiteKind.Parameter)
+        {
+            foreach (var parameter in schema.Parameters.Roots)
+                Add(parameter.Name, parameter.Name, "parameter", parameter.Description ?? parameter.DataType);
+        }
+        else if (aliases.GetValueOrDefault(site.Qualifier!) is { } table) Columns(table);
         return new(items.ToImmutable());
 
         void Add(string name, string insert, string detail, string? description)
@@ -190,8 +247,11 @@ internal sealed class SqlScope(Schema schema, List<Part> words) : ICompletionPro
 
         void Tables(string? ns)
         {
+            if (ns is null && local is not null)
+                foreach (var name in local.Keys) Add(name, schema.Spelling(name), "CTE", null);
             foreach (var table in Catalog.Tables)
             {
+                if (ns is null && table.Schema is null && local?.ContainsKey(table.Name) == true) continue;
                 if (ns is not null && ns != table.Schema) continue;
                 string path = ns is null && table.Schema is { } owner ? schema.Spelling(owner) + "." : "";
                 Add(table.Name, path + schema.Spelling(table.Name), "table", table.QualifiedName);

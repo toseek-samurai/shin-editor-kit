@@ -50,8 +50,13 @@ public sealed partial class EditorSession
         if (Document.IsReadOnly) return;
         if (Selections.Length == 1)
         {
-            var end = Document.Replace(Start, End, text);
-            MoveTo(Document.Clamp(end, forward: true));
+            typing = true;
+            try
+            {
+                var end = Document.Replace(Start, End, text);
+                MoveTo(Document.Clamp(end, forward: true));
+            }
+            finally { typing = false; }
             return;
         }
         Repeat(text);
@@ -85,7 +90,7 @@ public sealed partial class EditorSession
     {
         if (Document.IsReadOnly) return;
         var edits = new TextEdit[Selections.Length];
-        int line = -1, indent = 0;
+        int line = -1;
         string prefix = "";
         long total = 0;
         for (int i = 0; i < edits.Length; i++)
@@ -94,16 +99,30 @@ public sealed partial class EditorSession
             if (range.Start.Line != line)
             {
                 line = range.Start.Line;
-                prefix = Document.GetLine(line);
-                indent = 0;
-                while (indent < prefix.Length && prefix[indent] is ' ' or '\t') indent++;
+                prefix = Indentation(Document.Snapshot, line);
             }
-            int width = Math.Min(indent, range.Start.Column);
+            int width = Math.Min(prefix.Length, range.Start.Column);
             total += Document.NewLine.Length + width;
             if (edits.Length > 1 && total > EditorDocument.HistoryCharacters) return;
             edits[i] = new(range.Start, range.End, string.Concat(Document.NewLine, prefix.AsSpan(0, width)));
         }
         ReplaceRanges(edits);
+    }
+
+    private static string Indentation(TextSnapshot snapshot, int line)
+    {
+        int offset = snapshot.GetOffset(new(line, 0)), length = snapshot.GetLineLength(line);
+        Span<char> block = stackalloc char[128];
+        int indent = 0;
+        while (indent < length)
+        {
+            var part = block[..Math.Min(block.Length, length - indent)];
+            snapshot.CopyTo(offset + indent, part);
+            int end = part.IndexOfAnyExcept(' ', '\t');
+            if (end >= 0) { indent += end; break; }
+            indent += part.Length;
+        }
+        return snapshot.GetLineSlice(line, 0, indent);
     }
 
     // One result per requested range, including unchanged replacements omitted
@@ -159,7 +178,9 @@ public sealed partial class EditorSession
         var edits = new List<TextEdit>(targets.Length);
         foreach (var range in SelectionSet.Normalize(targets, PrimaryIndex).Ranges)
             if (!range.IsEmpty) edits.Add(new(range.Start, range.End, ""));
-        Apply(edits);
+        typing = true;
+        try { Apply(edits); }
+        finally { typing = false; }
     }
 
     /// <summary>Duplicate selected ranges, or each distinct caret line if no text is selected.</summary>

@@ -21,6 +21,18 @@ public sealed class EditorDocument
     {
     }
 
+    /// <summary>Build a saved document from a caller-owned reader on a worker, without a file-sized string.
+    /// The bound counts UTF-16 units. Reads at most one extra unit to detect overflow.
+    /// Cancellation is checked between synchronous reads. No partial document is returned.</summary>
+    /// <exception cref="InvalidDataException">The input exceeds maximumLength.</exception>
+    public static EditorDocument ReadFrom(TextReader reader, int maximumLength, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumLength);
+        var root = TextTree.ReadFrom(reader, maximumLength, cancellationToken);
+        return new EditorDocument(new TextSnapshot(new object(), root, 0, 0));
+    }
+
     private EditorDocument(TextSnapshot initial)
     {
         current = initial;
@@ -109,7 +121,7 @@ public sealed class EditorDocument
 
     // Providers are optional. Reject malformed or stale proposals before
     // touching the selection, history or subscribers, including at a text join.
-    internal bool TryApplySuggestion(TextSnapshot basis, ReadOnlySpan<TextEdit> edits, TextSpan? stop = null)
+    internal bool TryApplySuggestion(TextSnapshot basis, ReadOnlySpan<TextEdit> edits, ReadOnlySpan<TextSpan> stops = default)
     {
         if (IsReadOnly || publishing || basis != current || edits.IsEmpty) return false;
         int remaining = HistoryCharacters;
@@ -128,9 +140,10 @@ public sealed class EditorDocument
         }
         catch (ArgumentException) { return false; }
 
-        if (stop is { } selection && !selection.IsEditableIn(change?.After ?? basis)) return false;
+        foreach (var selection in stops)
+            if (!selection.IsEditableIn(change?.After ?? basis)) return false;
         if (change is not null) Commit(change, replacements);
-        return change is not null || stop.HasValue;
+        return change is not null || !stops.IsEmpty;
     }
 
     private static TextChange? Prepare(TextSnapshot basis, ReadOnlySpan<TextEdit> edits, out string[]? replacements)

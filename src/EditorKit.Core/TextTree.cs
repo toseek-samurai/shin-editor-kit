@@ -72,14 +72,36 @@ internal sealed class TextTree
     // counts only at the end of the LF, even after a rotation or a deletion.
     private int LeftBreaks => left!.Breaks - (left.endsCr && right!.startsLf ? 1 : 0);
 
-    public static TextTree From(string value) => Build(value, 0, value.Length);
+    public static TextTree From(string value) =>
+        value.Length == 0 ? Empty : value.Length <= Chunk ? new(value) : Build(value);
 
-    private static TextTree Build(string value, int start, int length)
+    internal static TextTree ReadFrom(TextReader reader, int maximumLength, CancellationToken token)
     {
-        if (length == 0) return Empty;
-        if (length <= Chunk) return new(value.Substring(start, length));
-        var half = length / 2;
-        return new(Build(value, start, half), Build(value, start + half, length - half));
+        var root = Empty;
+        var buffer = new char[Chunk * 32];
+        int filled = 0;
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            int remaining = maximumLength - root.Length - filled;
+            int count = reader.Read(buffer.AsSpan(filled, (int)Math.Min(buffer.Length - filled, 1L + remaining)));
+            token.ThrowIfCancellationRequested();
+            if (count > remaining) throw new InvalidDataException("Document length limit exceeded.");
+            filled += count;
+            if (filled == buffer.Length || count == 0)
+            {
+                if (filled > 0) root = Join(root, Build(buffer.AsSpan(0, filled)));
+                filled = 0;
+            }
+            if (count == 0) return root;
+        }
+    }
+
+    private static TextTree Build(ReadOnlySpan<char> value)
+    {
+        if (value.Length <= Chunk) return new(new string(value));
+        var half = value.Length / 2;
+        return new(Build(value[..half]), Build(value[half..]));
     }
 
     public (int Start, int Width) Line(int line)

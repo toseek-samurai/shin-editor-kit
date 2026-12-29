@@ -10,13 +10,16 @@ public sealed partial class CodeEditor
 {
     private readonly ConditionalWeakTable<TextComposition, object> abandoned = new();
     private TextComposition? composing;
+    private const ModifierKeys Shortcut = ModifierKeys.Control;
+    private EditorLanguage? ActiveLanguage => LanguageServices;
+    private bool AcceptsCommands => IsEnabled;
 
     /// <summary>A tentative text composition is active. Only the final TextInput edits the document.</summary>
     public bool IsComposing => composing is { CompositionText.Length: > 0 };
 
     private void CompositionUpdated(object sender, TextCompositionEventArgs e)
     {
-        if (e.OriginalSource != this || session is null || IsReadOnly || !IsEnabled ||
+        if (!ReferenceEquals(e.OriginalSource, this) || session is null || IsReadOnly || !IsEnabled ||
             abandoned.TryGetValue(e.TextComposition, out _)) return;
         var input = e.TextComposition;
         // Ordinary keys also start WPF compositions. Let WPF auto-complete them
@@ -109,7 +112,7 @@ public sealed partial class CodeEditor
     /// <inheritdoc/>
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
-        if (e.OriginalSource != this || session is null) return;
+        if (!ReferenceEquals(e.OriginalSource, this) || session is null) return;
         Focus();
         e.Handled = true;
         var position = e.GetPosition(this);
@@ -119,6 +122,12 @@ public sealed partial class CodeEditor
             if (position.X > Gutter - 18 && ToggleFold(point.Line)) return;
             var end = point.Line + 1 < session.Document.LineCount ? new TextPoint(point.Line + 1, 0) : session.Document.End;
             Select(new(point.Line, 0), end);
+            return;
+        }
+        if (Keyboard.Modifiers == (ModifierKeys.Alt | ModifierKeys.Shift))
+        {
+            session.MoveTo(point);
+            if (CaptureMouse()) columnOrigin = (position.X - TextLeft, RowAt(position.Y));
             return;
         }
         if (Keyboard.Modifiers == ModifierKeys.Alt)
@@ -142,8 +151,16 @@ public sealed partial class CodeEditor
         var p = e.GetPosition(this);
         if (p.Y < Top) vertical.Value = Math.Max(0, vertical.Value - LineHeight);
         else if (p.Y > height) vertical.Value = Math.Min(vertical.Maximum, vertical.Value + LineHeight);
-        session.MoveTo(PointAt(p), extend: true);
+        if (columnOrigin is { } origin) SelectColumns(origin, p);
+        else session.MoveTo(PointAt(p), extend: true);
         Reveal();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        columnOrigin = null;
+        base.OnLostMouseCapture(e);
     }
 
     /// <inheritdoc/>
@@ -167,6 +184,7 @@ public sealed partial class CodeEditor
     protected override void OnTextInput(TextCompositionEventArgs e)
     {
         if (abandoned.TryGetValue(e.TextComposition, out _)) { e.Handled = true; return; }
+        bool composition = IsComposing;
         if (composing == e.TextComposition)
         {
             composing = null;
@@ -174,12 +192,13 @@ public sealed partial class CodeEditor
         }
         if (session is null || IsReadOnly || !IsEnabled || string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0])) return;
         e.Handled = true;
-        session.Insert(e.Text);
+        if (!AutoPairBrackets || composition || e.Text.Length != 1 || !session.TryTypeBracket(e.Text[0], Analysis))
+            session.Insert(e.Text);
         Reveal();
         if (Selections.Length != 1 || e.Text.Length != 1) return;
         try
         {
-            if (LanguageServices?.Completion?.IsTrigger(e.Text[0]) == true) ShowCompletions();
+            if (LanguageServices?.Completion?.IsTrigger(e.Text[0]) == true) ShowCompletions(isExplicit: false);
             else if (e.Text is "(" or "," && LanguageServices?.Signatures is not null) ShowSignatureHelp();
         }
         catch (Exception error) { ReportFailure(error); }
@@ -188,30 +207,23 @@ public sealed partial class CodeEditor
     /// <inheritdoc/>
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (session is null || visual.Count == 0 || e.OriginalSource != this || IsComposing ||
+        if (session is null || visual.Count == 0 || !ReferenceEquals(e.OriginalSource, this) || IsComposing ||
             e.Key is Key.ImeProcessed or Key.DeadCharProcessed) return;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var modifiers = e.KeyboardDevice.Modifiers;
         bool shift = modifiers.HasFlag(ModifierKeys.Shift);
         bool ctrl = modifiers.HasFlag(ModifierKeys.Control);
-        if (modifiers == (ModifierKeys.Alt | ModifierKeys.Shift) && key == Key.I)
+        if (modifiers == ModifierKeys.None && PopupKey(key) || SnippetKey(key, modifiers)) { e.Handled = true; return; }
+        if (Keymap.Dispatch(this, key, modifiers) is { } handled)
         {
-            e.Handled = session.AddCaretsToLineEnds();
-            if (e.Handled) Reveal();
+            e.Handled = handled;
             return;
         }
         if ((modifiers & ~(ModifierKeys.Control | ModifierKeys.Shift)) != 0) return;
-        if (LanguageKey(key, ctrl, shift)) { e.Handled = true; return; }
         bool atEnd = false;
         switch (key)
         {
             case Key.Escape when Selections.Length > 1: session.ClearSecondarySelections(); break;
-            case Key.A when ctrl: session.Select(default, session.Document.End); break;
-            case Key.D when ctrl && !shift: session.Duplicate(); break;
-            case Key.Z when ctrl && !shift: session.Undo(); break;
-            case Key.Y when ctrl:
-            case Key.Z when ctrl && shift: session.Redo(); break;
-            case Key.C or Key.X or Key.V when ctrl: Transfer(key); break;
             case Key.Home when ctrl: session.MoveTo(default, shift); break;
             case Key.End when ctrl: session.MoveTo(session.Document.End, shift); break;
             case Key.Home or Key.End:
@@ -231,6 +243,7 @@ public sealed partial class CodeEditor
                 break;
             case Key.Enter when !ctrl: session.InsertNewLine(); break;
             case Key.Tab when !ctrl && !IsReadOnly: session.Indent(shift, TabSize); break;
+            case Key.Back when !ctrl && AutoPairBrackets && session.TryDeleteBracketPair(Analysis): break;
             case Key.Back or Key.Delete: session.Delete(key == Key.Back, byWord: ctrl); break;
             default: return;
         }
@@ -265,14 +278,14 @@ public sealed partial class CodeEditor
             {
                 if (IsReadOnly) return;
                 var text = Clipboard.GetText();
-                if (text.Length > 0 && Current()) view.TryPaste(text);
+                if (text.Length > 0 && Current() && view.TryPaste(text)) Reveal();
             }
             else
             {
                 var text = view.CopyText();
                 if (text.Length == 0) return;
                 Clipboard.SetText(text);
-                if (key == Key.X && Current()) view.Insert("");
+                if (key == Key.X && Current()) { view.Insert(""); Reveal(); }
             }
         }
         catch (ExternalException) { } // A busy clipboard must not delete selected text.

@@ -8,7 +8,6 @@ public sealed partial class MainWindow
     private async Task CheckServicesAsync(Action<string> save)
     {
         ActivateSample(samples.Single(s => s.Name == "Inventory.cs"));
-        ViewA.Focus();
         var doc = current.Document;
         var original = doc.GetText();
         await Until(() => ViewA.Analysis is not null && ViewB.Analysis is not null, "Roslyn context available");
@@ -17,8 +16,15 @@ public sealed partial class MainWindow
         var call = doc.Snapshot.GetPoint(original.IndexOf("Quote(item", StringComparison.Ordinal));
         var second = doc.Snapshot.GetPoint(original.LastIndexOf("Quote", StringComparison.Ordinal));
         ViewA.Select(call, call);
+        // The smoke window does not request OS activation. Target the keyboard after async analysis.
+        ViewA.Focus();
+        Check(ViewA.IsFocused, "Editor focus before Roslyn definition");
         Press(ViewA, Key.F12);
-        await Until(() => ViewA.Anchor == method && ViewA.SelectedText == "Quote", "Roslyn definition");
+        await Until(() =>
+        {
+            Check(ViewA.IsFocused, "Focus lost during Roslyn definition");
+            return ViewA.Anchor == method && ViewA.SelectedText == "Quote";
+        }, "Roslyn definition");
         Press(ViewA, Key.F12, KeyModifiers.Shift);
         await Until(() => ViewA.Anchor == call, "Roslyn first use");
         Press(ViewA, Key.F12, KeyModifiers.Shift);

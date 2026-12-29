@@ -13,20 +13,23 @@ public readonly record struct Highlight(int Start, int Length, IBrush Brush);
 internal sealed class LineLayouts : ILineMetrics
 {
     private readonly Dictionary<int, Row> rows = new();
-    private readonly Typeface face = new(new FontFamily(OperatingSystem.IsMacOS()
-        ? "Menlo" : OperatingSystem.IsWindows() ? "Consolas" : "DejaVu Sans Mono, Liberation Mono, monospace"));
+    internal static readonly FontFamily DefaultFamily = new(OperatingSystem.IsMacOS()
+        ? "Menlo" : OperatingSystem.IsWindows() ? "Consolas" : "DejaVu Sans Mono, Liberation Mono, monospace");
+    private Typeface face = new(DefaultFamily);
 
     private double fontSize;
     public double CellWidth { get; private set; }
     public int Count => rows.Count;
 
-    public void Resize(double size)
+    public bool Resize(double size, FontFamily family)
     {
-        if (fontSize.Equals(size)) return;
+        if (fontSize.Equals(size) && face.FontFamily.Equals(family)) return false;
+        face = new(family);
         Clear();
         fontSize = size;
         using var measure = Text("0", Brushes.Black);
         CellWidth = measure.WidthIncludingTrailingWhitespace;
+        return true;
     }
 
     public TextLayout Text(string text, IBrush brush) => new(text, face, fontSize, brush);

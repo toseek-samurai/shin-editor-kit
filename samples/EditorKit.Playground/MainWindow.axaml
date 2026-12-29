@@ -51,6 +51,7 @@
         <TextBox x:Name="FindBox" Classes="search" PlaceholderText="Find" AutomationProperties.Name="Find"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
           <Button x:Name="CaseButton" Classes="tool" ToolTip.Tip="Match case" AutomationProperties.Name="Match case"><TextBlock Classes="icon" Text="&#xe3dc;" /></Button>
+          <Button x:Name="PatternButton" Classes="tool" ToolTip.Tip="Regular expression" AutomationProperties.Name="Regular expression"><TextBlock Text=".*" FontWeight="Bold"/></Button>
           <Button x:Name="WordButton" Classes="tool" ToolTip.Tip="Whole words" AutomationProperties.Name="Whole words"><TextBlock Classes="icon" Text="&#xe3e2;" /></Button>
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal">

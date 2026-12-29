@@ -4,7 +4,7 @@ using EditorKit.Core;
 
 namespace EditorKit.Lsp;
 
-internal static class LspResults
+internal static partial class LspResults
 {
     internal static readonly string[] TokenTypes =
     [
@@ -84,7 +84,7 @@ internal static class LspResults
         }
     }
 
-    internal static ImmutableArray<CompletionItem> Completions(CompletionRequest request, JsonElement reply)
+    internal static ImmutableArray<CompletionItem> Completions(CompletionRequest request, JsonElement reply, bool allowEdits)
     {
         if (reply.ValueKind == JsonValueKind.Object)
         {
@@ -102,8 +102,11 @@ internal static class LspResults
         foreach (var item in reply.EnumerateArray().Take(512))
         {
             if (item.String("label") is not { Length: > 0 and <= 256 } label ||
-                item.TryGetProperty("command", out _) || item.TryGetProperty("additionalTextEdits", out _) ||
-                item.TryGetProperty("insertTextFormat", out var format) && format.GetInt32() != 1) continue;
+                item.TryGetProperty("command", out _)) continue;
+            int format = 1;
+            if (item.TryGetProperty("insertTextFormat", out var style) &&
+                (style.ValueKind != JsonValueKind.Number || !style.TryGetInt32(out format) ||
+                 format != 1 && !(allowEdits && format == 2))) continue;
             var range = fallback;
             string? text = item.String("insertText") ?? label;
             if (item.TryGetProperty("textEdit", out var edit))
@@ -115,7 +118,18 @@ internal static class LspResults
                 text = edit.String("newText");
             }
             if (text is not { Length: > 0 and <= 4096 }) continue;
-            results.Add(new(label.Trim(), range, text, item.String("detail") is { Length: <= 256 } d ? d : null));
+            var proposal = new CompletionItem(label.Trim(), range, text, item.String("detail") is { Length: <= 256 } d ? d : null);
+            if (format == 2)
+            {
+                if (Snippet(proposal) is not { } parsed) continue;
+                proposal = parsed;
+            }
+            if (item.TryGetProperty("additionalTextEdits", out var extras))
+            {
+                if (!allowEdits || Edits(request.Snapshot, extras, range) is not { IsDefault: false } edits) continue;
+                proposal = proposal with { AdditionalEdits = edits };
+            }
+            results.Add(proposal);
             if (results.Count == 100) break;
         }
         return results.ToImmutable();

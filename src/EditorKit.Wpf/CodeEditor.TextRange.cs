@@ -113,7 +113,7 @@ public sealed partial class CodeEditor
         {
             _ = Snapshot;
             if (attributeId == TextPatternIdentifiers.IsReadOnlyAttribute.Id) return peer.IsReadOnly;
-            if (attributeId == TextPatternIdentifiers.FontNameAttribute.Id) return LineLayouts.Face.FontFamily.Source;
+            if (attributeId == TextPatternIdentifiers.FontNameAttribute.Id) return peer.View.FontFamily.Source;
             if (attributeId == TextPatternIdentifiers.FontSizeAttribute.Id) return peer.View.FontSize * 72 / 96;
             return AutomationElementIdentifiers.NotSupported;
         }

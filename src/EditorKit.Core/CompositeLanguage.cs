@@ -13,10 +13,16 @@ public sealed record LanguageRegion(string Name, TextProjection Projection, Edit
 
 /// <summary>Structural host parse. Outer decorations must leave the embedded literal ranges free.</summary>
 public sealed record LanguageLayout(LanguageAnalysis Outer, ImmutableArray<LanguageRegion> Regions,
-    ICompletionProvider? OuterCompletion = null);
+    ICompletionProvider? OuterCompletion = null)
+{
+    /// <summary>Signature provider for text outside the child regions.</summary>
+    public ISignatureHelpProvider? OuterSignatures { get; init; }
+    /// <summary>Navigation for text outside the child regions.</summary>
+    public ISymbolNavigationProvider? OuterNavigation { get; init; }
+}
 
 /// <summary>Combines a host parse with embedded providers without putting host syntax in the view.</summary>
-public sealed class CompositeLanguage : ILanguageAnalyzer, ICompletionProvider
+public sealed class CompositeLanguage : ILanguageAnalyzer, ICompletionProvider, ISignatureHelpProvider, ISymbolNavigationProvider
 {
     private readonly Func<char, bool> trigger;
     private readonly LanguageRevisionCache<Revision> cache;
@@ -46,7 +52,7 @@ public sealed class CompositeLanguage : ILanguageAnalyzer, ICompletionProvider
     public static EditorLanguage Create(Func<TextSnapshot, CancellationToken, LanguageLayout> parse, Func<char, bool> trigger)
     {
         var provider = new CompositeLanguage(parse, trigger);
-        return new(provider, provider);
+        return new(provider, provider) { Navigation = provider, Signatures = provider };
     }
 
     /// <inheritdoc/>
@@ -103,9 +109,14 @@ public sealed class CompositeLanguage : ILanguageAnalyzer, ICompletionProvider
                 foreach (var d in result.Diagnostics)
                 {
                     if (map.TryToHost(d.Span, out var span))
-                        problems.Add(d with { Span = span, Fix = TranslateFix(region, d.Fix) });
+                        problems.Add(d with
+                        {
+                            Span = span, Fix = TranslateFix(region, d.Fix),
+                            Alternatives = d.Alternatives.IsDefaultOrEmpty ? [] :
+                                [.. d.Alternatives.Select(f => TranslateFix(region, f)).OfType<QuickFix>()]
+                        });
                     else if (map.Fragments(d.Span).FirstOrDefault() is { Length: > 0 } fragment)
-                        problems.Add(d with { Span = fragment, Fix = null });
+                        problems.Add(d with { Span = fragment, Fix = null, Alternatives = [] });
                 }
                 foreach (var fold in result.Folds)
                 {
@@ -149,17 +160,7 @@ public sealed class CompositeLanguage : ILanguageAnalyzer, ICompletionProvider
         cancellationToken.ThrowIfCancellationRequested();
         if (request.Snapshot.ProjectionDepth >= MaxDepth || (uint)request.Offset > request.Snapshot.Length) return [];
         var layout = cache.Get(request.Snapshot, cancellationToken).Layout;
-        LanguageRegion? chosen = null;
-        int caret = 0;
-        foreach (var candidate in layout.Regions)
-        {
-            var map = candidate.Projection;
-            if (chosen is not null && chosen.Projection.Region.Length <= map.Region.Length) continue;
-            if (!map.TryToContent(request.Offset, out int offset)) continue;
-            chosen = candidate;
-            caret = offset;
-        }
-
+        var chosen = Resolve(layout, request.Offset, out int caret);
         if (chosen is null)
         {
             if (layout.OuterCompletion is not { } outer) return [];
@@ -169,7 +170,8 @@ public sealed class CompositeLanguage : ILanguageAnalyzer, ICompletionProvider
         }
         if (chosen.Language.Completion is not { } provider) return [];
         var projection = chosen.Projection;
-        var items = await provider.CompleteAsync(new(projection.Content, caret), cancellationToken).ConfigureAwait(false);
+        var items = await provider.CompleteAsync(request with { Snapshot = projection.Content, Offset = caret },
+            cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var results = ImmutableArray.CreateBuilder<CompletionItem>();
         foreach (var item in items)
@@ -180,36 +182,109 @@ public sealed class CompositeLanguage : ILanguageAnalyzer, ICompletionProvider
                 !projection.TryToHost(item.Replacement, out var range) || !range.IsEditableIn(request.Snapshot)) continue;
             string insert = chosen.Encode?.Invoke(item.InsertText) ?? item.InsertText;
             TextSpan? stop = item.Placeholder;
-            if (stop is { } relative)
+            if (item.AdditionalStops.IsDefault || item.AdditionalStops.Length > 63 ||
+                item.AdditionalEdits.IsDefault || item.AdditionalEdits.Length > 256 ||
+                stop is { } first && !first.Fits(item.InsertText.Length) ||
+                item.AdditionalStops.Any(s => !s.Fits(item.InsertText.Length))) continue;
+            TextSpan EncodeStop(TextSpan s) => chosen.Encode is not { } encode ? s :
+                new(encode(item.InsertText[..s.Start]).Length, encode(item.InsertText[s.Start..s.End]).Length);
+            var primary = ToEdit(request.Snapshot, range, insert);
+            var extra = TranslateEdits(chosen, item.AdditionalEdits);
+            if (extra.IsDefault || chosen.Allows is not null && !chosen.Allows([primary, .. extra])) continue;
+            results.Add(item with
             {
-                if (!relative.Fits(item.InsertText.Length)) continue;
-                if (chosen.Encode is { } encode)
-                    stop = new(encode(item.InsertText[..relative.Start]).Length,
-                        encode(item.InsertText[relative.Start..relative.End]).Length);
-            }
-            if (chosen.Allows is not null && !chosen.Allows([ToEdit(request.Snapshot, range, insert)])) continue;
-            results.Add(item with { Replacement = range, InsertText = insert, Placeholder = stop });
+                Replacement = range, InsertText = insert, Placeholder = stop is { } p ? EncodeStop(p) : null,
+                AdditionalStops = item.AdditionalStops.IsEmpty ? [] : [.. item.AdditionalStops.Select(EncodeStop)],
+                AdditionalEdits = extra
+            });
         }
         return results.ToImmutable();
     }
 
+    private static LanguageRegion? Resolve(LanguageLayout layout, int offset, out int caret)
+    {
+        LanguageRegion? chosen = null;
+        caret = offset;
+        foreach (var candidate in layout.Regions)
+        {
+            var map = candidate.Projection;
+            if (chosen is not null && chosen.Projection.Region.Length <= map.Region.Length) continue;
+            if (!map.TryToContent(offset, out int at)) continue;
+            chosen = candidate;
+            caret = at;
+        }
+        return chosen;
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<SignatureHelp?> GetSignatureAsync(TextSnapshot snapshot, int offset, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (snapshot.ProjectionDepth >= MaxDepth || (uint)offset > snapshot.Length) return default;
+        var layout = cache.Get(snapshot, token).Layout;
+        var child = Resolve(layout, offset, out int position);
+        var signatures = child is null ? layout.OuterSignatures : child.Language.Signatures;
+        return signatures?.GetSignatureAsync(child?.Projection.Content ?? snapshot, position, token) ?? default;
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<SymbolTargets?> GetTargetsAsync(TextSnapshot snapshot, int offset, CancellationToken token) =>
+        GetTargetsAsync(snapshot, offset, SymbolQuery.All, token);
+
+    /// <inheritdoc/>
+    public async ValueTask<SymbolTargets?> GetTargetsAsync(TextSnapshot snapshot, int offset, SymbolQuery query,
+        CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (snapshot.ProjectionDepth >= MaxDepth || (uint)offset > snapshot.Length) return null;
+        var layout = cache.Get(snapshot, token).Layout;
+        var child = Resolve(layout, offset, out int position);
+        if (child is null)
+            return layout.OuterNavigation is { } outer ? await outer.GetTargetsAsync(snapshot, offset, query, token).ConfigureAwait(false) : null;
+        if (child.Language.Navigation is not { } navigation) return null;
+        var map = child.Projection;
+        var result = await navigation.GetTargetsAsync(map.Content, position, query, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        if (result is null) return null;
+
+        TextSpan? Map(TextSpan span) => span.IsEditableIn(map.Content) && map.TryToHost(span, out var target) &&
+            target.IsEditableIn(snapshot) ? target : null;
+        var references = ImmutableArray.CreateBuilder<TextSpan>();
+        foreach (var reference in result.References)
+        {
+            token.ThrowIfCancellationRequested();
+            if (Map(reference) is { } host) references.Add(host);
+        }
+        return result with
+        {
+            Definition = result.Definition is { } definition ? Map(definition) : null,
+            References = references.ToImmutable()
+        };
+    }
+
     private static QuickFix? TranslateFix(LanguageRegion region, QuickFix? fix)
     {
+        if (fix is null || fix.Snapshot != region.Projection.Content || fix.Edits.IsDefaultOrEmpty) return null;
+        var batch = TranslateEdits(region, fix.Edits);
+        if (batch.IsDefault || region.Allows is not null && !region.Allows(batch)) return null;
+        return new(fix.Title, region.Projection.Host, batch.AsSpan());
+    }
+
+    private static ImmutableArray<TextEdit> TranslateEdits(LanguageRegion region, ImmutableArray<TextEdit> source)
+    {
+        if (source.IsEmpty) return [];
         var map = region.Projection;
         var content = map.Content;
-        if (fix is null || fix.Snapshot != content || fix.Edits.IsEmpty) return null;
-        var edits = ImmutableArray.CreateBuilder<TextEdit>(fix.Edits.Length);
-        foreach (var edit in fix.Edits)
+        var edits = ImmutableArray.CreateBuilder<TextEdit>(source.Length);
+        foreach (var edit in source)
         {
-            if (edit.Start != content.Clamp(edit.Start) || edit.End != content.Clamp(edit.End)) return null;
+            if (edit.Text is null || edit.Start != content.Clamp(edit.Start) || edit.End != content.Clamp(edit.End)) return default;
             int from = content.GetOffset(edit.Start);
             int length = content.GetOffset(edit.End) - from;
-            if (!map.TryToHost(new(from, length), out var span) || !span.IsEditableIn(map.Host)) return null;
+            if (!map.TryToHost(new(from, length), out var span) || !span.IsEditableIn(map.Host)) return default;
             edits.Add(ToEdit(map.Host, span, region.Encode?.Invoke(edit.Text) ?? edit.Text));
         }
-        var batch = edits.MoveToImmutable();
-        if (region.Allows is not null && !region.Allows(batch)) return null;
-        return new(fix.Title, map.Host, batch.AsSpan());
+        return edits.MoveToImmutable();
     }
 
     private static TextEdit ToEdit(TextSnapshot snapshot, TextSpan span, string value) =>

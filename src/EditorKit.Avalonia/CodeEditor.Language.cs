@@ -1,8 +1,6 @@
 using System.Collections.Immutable;
 using Avalonia;
 using Avalonia.Input;
-using Avalonia.Media;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using EditorKit.Core;
 
@@ -15,10 +13,8 @@ public sealed partial class CodeEditor
         AvaloniaProperty.Register<CodeEditor, EditorLanguage?>(nameof(Language));
 
     private readonly ViewAnalysis analysisState = new(action => Dispatcher.UIThread.Post(action));
-    private readonly LanguageWorker<ImmutableArray<CompletionItem>> completionWorker = new();
     private readonly LanguagePopup popup = new();
     private readonly DispatcherTimer hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(420) };
-    private CompletionRequest? completion;
     private Point hoverAt;
 
     /// <summary>Optional capabilities for this view. Reassign to change context or clear to disconnect.</summary>
@@ -88,37 +84,20 @@ public sealed partial class CodeEditor
         focusedIssue = -1;
         if (!editing)
         {
+            session?.EndSnippet();
             visual.ClearFolds();
             RefreshStyles();
         }
         analysisState.Request(session?.Document, Language?.Analyzer, editing);
     }
 
-    /// <summary>Request suggestions for a focused, writable view with an empty selection.</summary>
-    public void ShowCompletions()
+    private bool CanSuggest => IsFocused && IsEffectivelyEnabled;
+
+    private void PresentSuggestions(ImmutableArray<CompletionItem> items)
     {
-        ClosePopup();
-        if (Language?.Completion is not { } provider || session is not { HasSelection: false, Selections.Length: 1 } view ||
-            IsReadOnly || !IsFocused || input.Preedit.Length > 0) return;
-        var basis = view.Document.Snapshot;
-        var request = new CompletionRequest(basis, basis.GetOffset(view.Caret));
-        completion = request;
-        completionWorker.Submit(token => provider.CompleteAsync(request, token), items =>
-        {
-            if (!ReferenceEquals(request, completion) || view != session || view.Document.Snapshot != basis ||
-                Language?.Completion != provider || view.Selections.Length != 1 || view.HasSelection || !IsFocused ||
-                basis.GetOffset(view.Caret) != request.Offset || items.IsDefaultOrEmpty)
-            {
-                completion = null;
-                return;
-            }
-            popup.Suggest(CaretRect, items);
-            InvalidateMeasure();
-        }, error =>
-        {
-            completion = null;
-            LanguageFailed?.Invoke(error);
-        });
+        popup.Suggest(CaretRect, items);
+        InvalidateVisual();
+        InvalidateMeasure();
     }
 
     private void AcceptCompletion(CompletionItem item)
@@ -128,59 +107,48 @@ public sealed partial class CodeEditor
         if (IsFocused && request is not null && session is not null && request.TryApply(session, item)) Reveal();
     }
 
-    /// <summary>Show the current diagnostic and its proposed action. No change until accepted.</summary>
-    public bool ShowQuickFix()
+    private void PresentFixes(ImmutableArray<QuickFix> actions)
     {
-        ClosePopup();
-        if (!IsFocused || input.Preedit.Length > 0 || QuickFixAtCaret is not { } fix) return false;
-        popup.ShowFix(CaretRect, FixHeading(DiagnosticAtCaret!), fix);
+        var message = DiagnosticAtCaret is { } issue ? FixHeading(issue) : "Quick fixes";
+        popup.ShowFix(CaretRect, message, actions);
         InvalidateMeasure();
-        return true;
     }
 
     private void ApplyQuickFix()
     {
         var fix = popup.Fix;
+        bool valid = fix is not null && QuickFixesAtCaret.Contains(fix);
         ClosePopup();
-        if (IsFocused && fix is not null && fix == QuickFixAtCaret && fix.TryApply(Document!)) Reveal();
+        if (IsFocused && valid && fix!.TryApply(Document!)) Reveal();
     }
 
     private void ClosePopup()
     {
         hoverTimer.Stop();
-        completionWorker.Cancel();
-        signatureWorker.Cancel();
-        navigationWorker.Cancel();
-        completion = null;
+        CancelRequests();
+        if (IsCompletionOpen) InvalidateVisual();
         if (popup.IsVisible) popup.Close();
     }
 
-    private bool LanguageKey(KeyEventArgs e)
+    private bool PopupKey(KeyEventArgs e)
     {
         if (e.Key == Key.Escape && (completion is not null || popup.IsVisible ||
-                                   signatureWorker.IsBusy || navigationWorker.IsBusy))
+                                   signatureWorker.IsBusy || navigationWorker.IsBusy || formatWorker.IsBusy || actionWorker.IsBusy))
         {
             ClosePopup();
             return true;
         }
-        if (e.Key == Key.F8 && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
-            return GoToNextDiagnostic(backwards: e.KeyModifiers == KeyModifiers.Shift);
-        if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.Control &&
-            !IsReadOnly && Language?.Completion is not null)
+        if (e.KeyModifiers != KeyModifiers.None) return false;
+        if (IsQuickFixOpen && e.Key is Key.Up or Key.Down && QuickFixesAtCaret.Length > 1)
         {
-            ShowCompletions();
+            popup.Move(e.Key == Key.Up ? -1 : 1);
             return true;
         }
-        if (e.Key == Key.M && e.KeyModifiers == KeyModifiers.Control) return ToggleFold(Caret.Line);
-        if (e.Key == Key.OemPeriod && (e.KeyModifiers == KeyModifiers.Control || e.KeyModifiers == Shortcut))
-            return ShowQuickFix();
-        if (e.KeyModifiers != KeyModifiers.None) return false;
         if (IsQuickFixOpen && e.Key == Key.Enter)
         {
             ApplyQuickFix();
             return true;
         }
-        if (e.Key == Key.F1 && Analysis is not null) return ShowHover();
         if (popup.Selected is not { } selected) return false;
         switch (e.Key)
         {
@@ -195,7 +163,7 @@ public sealed partial class CodeEditor
     {
         Cursor = DiagnosticHit(point).HasValue ? actionCursor : textCursor;
         if (completion is not null || IsQuickFixOpen || Analysis is null || IsSignatureHelpOpen ||
-            signatureWorker.IsBusy || navigationWorker.IsBusy) return;
+            signatureWorker.IsBusy || navigationWorker.IsBusy || formatWorker.IsBusy || actionWorker.IsBusy) return;
         ClosePopup();
         if (point.X < Gutter && point.X >= MarkerWidth || point.X >= viewportWidth || point.Y < PaddingTop || point.Y >= viewportHeight ||
             point.Y >= Y(visual.Count) || input.Preedit.Length > 0) return;
@@ -243,25 +211,18 @@ public sealed partial class CodeEditor
         popup.Arrange(new Rect(x, y, width, height));
     }
 
-    private static readonly IBrush[] DarkTokens = BrushesFor("#8BC8FF", "#F5BE82", "#FFA096", "#CDA7FF",
-        "#81979C", "#68DCC2", "#8BC8FF", "#F4C5EA", "#DCE2ED");
-    private static readonly IBrush[] LightTokens = BrushesFor("#1F589C", "#9C4B00", "#AD3351", "#813FB7",
-        "#60767B", "#006B5E", "#1F589C", "#87345A", "#282D3A");
-    private static IBrush[] BrushesFor(params string[] colors) => Array.ConvertAll(colors, Brush.Parse);
-
     private IEnumerable<Highlight> Highlights(int line, int start, int end)
     {
         var analysis = Analysis!;
-        var palette = ActualThemeVariant == ThemeVariant.Light ? LightTokens : DarkTokens;
+        var palette = Colors;
         int origin = session!.Document.Snapshot.GetOffset(new(line, 0));
         for (int i = analysis.FirstTokenAt(origin + start); i < analysis.Tokens.Length; i++)
         {
             var token = analysis.Tokens[i];
             if (token.Span.Start >= origin + end) break;
-            if ((uint)token.Kind >= palette.Length) continue;
             int left = Math.Max(start, token.Span.Start - origin);
             int right = Math.Min(end, token.Span.End - origin);
-            if (right > left) yield return new(left, right - left, palette[(int)token.Kind]);
+            if (right > left) yield return new(left, right - left, palette.Token(token.Kind));
         }
     }
 }
