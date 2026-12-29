@@ -1,6 +1,6 @@
 # Embed EditorKit
 
-Start with [the local packages](stage-2.md#install-locally). This is a .NET 10 preview. Each package includes XML documentation for IDE completion. No account, registration, network or background process is required.
+Start with [the local packages](stage-2.md#install-locally). This is a beta editor targeting .NET 10. Each package includes XML documentation for IDE completion. No account, registration, network or background process is required.
 
 | Need | Reference | Responsibility |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Start with [the local packages](stage-2.md#install-locally). This is a .NET 10 p
 | Windows Forms | Either desktop adapter | [ElementHost or WinFormsAvaloniaControlHost](stage-6.md#embed-in-winforms) |
 | Local JSON | EditorKit.Json | Includes Core; never pulls in Avalonia |
 | Markdown fences | EditorKit.Markdown | Includes Core and Markdig; the host selects child languages |
-| JavaScript tagged templates | EditorKit.JavaScript | Includes Core and Acornima; the SQL adapter is optional |
+| JavaScript | EditorKit.JavaScript | [Function bodies](#javascript-function-bodies) or tagged templates; the SQL adapter is optional |
 | C# | EditorKit.CSharp | [Roslyn, call help and local symbols](stage-5.md#c-with-roslyn) |
 | SQL | EditorKit.Sql | [Dialects, host catalog and validators](stage-5.md#supply-sql-metadata) |
 | PostgreSQL estimated plans | EditorKit.Sql | [Bind a supplied JSON plan to a snapshot](stage-5.md#postgresql-query-plans) |
@@ -48,6 +48,29 @@ Set the data context in the host. Use the same document for split views. Reuse a
 - The model counts UTF-16 units, not bytes or pixels. Lines and columns are zero-based; the end of a range is exclusive. A literal CRLF is one line ending. Use `GetOffset`, `GetPoint` and `Clamp` for conversions, and `PointAt` for screen hit testing. A visual row is not a logical line.
 - Listen to `AnalysisChanged` and inspect `Analysis` on the UI thread. A null result is pending or unavailable. Use `Diagnostic.Code` for program logic and `Message` for display. Do not log document contents or raw extension exceptions. Treat providers as trusted in-process code; they are not sandboxed.
 
+See [commands and extensions](stage-7.md) for remapping keys, custom palettes, formatting, gutter markers and combining providers.
+
+## Side-by-side comparison
+
+Compare two immutable snapshots on a worker. Each change pairs zero-based
+logical line ranges; a zero count marks the insertion point on that side,
+possibly past the last line. Line terminators participate. Snapshots may
+belong to independent documents.
+
+```csharp
+var before = left.Snapshot;
+var after = right.Snapshot;
+var blocks = await Task.Run(() => LineComparison.Compare(before, after, token), token);
+if (left.Snapshot != before || right.Snapshot != after) return;
+foreach (var change in blocks)
+    Console.WriteLine($"{change.BeforeStart}: -{change.BeforeCount} +{change.AfterCount}");
+```
+
+Use these ranges for navigation or gutter markers, not for merging changes.
+The comparison uses unique anchors; repeated text can share a larger block.
+Above 100,000 lines or 4 Mi UTF-16 units per side, different text is represented
+as one block. Cancel queued work on tab replacement and discard stale results.
+
 ## Multiple selections
 
 An attached control exposes immutable `Selections`, `PrimaryIndex`, `SetSelections` and `AddSelection`.
@@ -79,7 +102,252 @@ Use `Insert` for identical text, `TryInsertEach` for distinct literal values and
 line distribution. `CopyText()` combines nonempty ranges. Do not create a second session to drive
 an attached control: each session owns its own selections. See [interaction and limits](stage-2.md#multiple-selections).
 
+## Use a host context
+
+The host supplies declarations, permissions and scoped data. The language packages
+own parsing, completion ranges, signature help and identifier edits. Replace the
+context when access changes. Use `language.HighlightOnly()` for a read-only
+comparison without current metadata hovers, fixes or diagnostics.
+
+### JavaScript function bodies
+
+Use this mode for code that permits `return` and `await` at the outer level.
+For a module with a tagged template use [language injections](stage-4.md).
+
+```csharp
+using EditorKit.JavaScript;
+
+var shared = new JavaScriptContext(
+    [new("session.region.code", "string")],
+    [new("store.find", "Product",
+        [new("filter", [new("id", "number") { Required = true }], InitialValue: "request")],
+        [new("name", "string"), new("tags", "array")], IsAsync: true)]);
+var current = new JavaScriptContext([new("request.id", "number")], parent: shared);
+var language = JavaScriptLanguage.CreateFunctionBody(current);
+```
+
+Share the base across documents with identical grants. A local layer can replace a
+function by exact path with a more specific result without rebuilding the base.
+For example, after `const p = await store.find(request);` the receiver `p.`
+offers `name` and `tags`. A path like `items[].id` describes an array element.
+Use `new JavaScriptMember("session.labels", "string") { Key = "region-id" }`
+for a literal key. The editor generates bracket access instead of a subtraction.
+Only use trusted example source in `InitialValue`.
+
+For navigation call `current.CallAt(snapshot, offset, cancellationToken)` and
+map the returned function's path to a host object. Check document and context
+identity again before using an asynchronous result. `function.Invocation`
+provides a complete expression for an explicit insert command. No code runs.
+The function-body adapter is a bounded syntax and static binding service
+(65,536 UTF-16 units), not a full type checker or runtime sandbox.
+
+### Return contracts
+
+An async function body can have an optional JSON Schema for its return value.
+Set it on the document's own context, not the shared catalog. Use a detached
+JsonElement. Changing that contract requires a new language, even if the source
+does not change.
+
+```csharp
+using System.Text.Json;
+using EditorKit.Core;
+using EditorKit.JavaScript;
+
+var context = new JavaScriptContext([new("product.name", "string") { Required = true }])
+{
+    OutputSchema = JsonElement.Parse("""{"type":"object","required":["name"]}""")
+};
+var language = JavaScriptLanguage.CreateFunctionBody(context);
+var source = new EditorDocument("return {name:product.name};").Snapshot;
+var service = (IJavaScriptAnalyzer)language.Analyzer!;
+var proposal = service.InferOutput(source, CancellationToken.None);
+```
+
+Normal analysis checks explicit returns against declared types, required keys,
+closed objects, arrays, local references and simple alternatives. Warnings use
+`js.return.*` codes and point into the source. Syntax failures stay separate.
+Unknown expressions are not proof of a contradiction. This is not a complete
+type checker, control-flow proof, or JSON Schema validator. The host must still
+validate actual results.
+
+Generate a proposal only on demand on a worker. Literals, locals, known inputs,
+declared calls, simple array projections and conditional returns contribute types,
+never literal values. Unknown fields, dynamic spreads, empty arrays and possible
+fall-through can leave `Incomplete` true. Limit failures or broken syntax can
+return null. Restrict incomplete proposals to inspection. Recheck the source
+snapshot, context and contract before an explicit replacement; inferred types do
+not preserve descriptions, constraints or all original contract details.
+
+For scalar arrays declare both the container and element, for example
+`new JavaScriptMember("input.tags", "array | null")` and
+`new JavaScriptMember("input.tags[]", "string")`. For records use fields such
+as `rows[].id`. A projection like
+`(input.tags ?? []).filter(Boolean).map(tag => tag.trim())` then yields an
+array of strings. A lone empty array provides no element type.
+
+Use `JavaScriptMember.AdditionalProperties` on an object or array element
+declaration to distinguish explicitly open and closed records. In the
+TypeScript provider a record with known fields and additional keys retains
+the named types and an unknown string index. Unknown keys are not permission
+to fill in a concrete value type or apply an incomplete proposal.
+
+The analyzer joins only paths that continue past an `if` or `try/catch`.
+It follows simple assignments, selected string and array methods, and
+synchronous functions with plain parameters or flat object patterns.
+Inline projections use the current scope. Named helpers receive argument
+shapes, not assumed values for captured locals. Dynamic keys, unproven
+mutations, recursion, async callbacks and complex control flow may leave
+part or all of a result unknown. A proposal is not an execution trace.
+
+`proposal.Gaps` classifies partial results without copying any source or values.
+`proposal.CallPaths` lists up to 64 distinct static calls to declared functions
+in the current body, not runtime dependencies. A host may use this on an
+explicit action to obtain missing type declarations, build a new context overlay,
+and run inference again on the same revision. Apply normal authorization,
+cancellation and work limits to all external reads. Do not fetch while typing.
+
+For a synchronous host observer such as a trace sink, set
+`JavaScriptFunction.PreservesBindings` only if it cannot mutate arguments or
+reenter the script. Standalone calls with simple reads then preserve inferred
+locals. Calls with assignments, nested calls or a shadowed root do not qualify.
+This declaration describes inference only; it grants no runtime permissions.
+
+### Optional TypeScript inference
+
+Keep normal typing on the in-process JavaScript analyzer. For an explicit
+return-type check, add the [optional runtime](packaging.md#optional-typescript-runtime)
+alongside the JavaScript library. Pin both to the same candidate:
+
+```xml
+<PackageReference Include="EditorKit.JavaScript" Version="[0.2.0-beta.16]" />
+<PackageReference Include="EditorKit.TypeScript.Runtime" Version="[0.2.0-beta.16]" />
+```
+
+Create the provider once on a background thread. The factory verifies the
+app-local payload before use; no process starts until inference. Add host
+declarations and opt into packaged types only when the host provides them:
+
+```csharp
+var globals = new Dictionary<string, string>
+{
+    ["globals.d.ts"] = """declare const _: Pick<typeof import("lodash"), "orderBy">;"""
+};
+IJavaScriptOutputProvider checker = TypeScriptRuntime.CreateProvider(globals, "lodash");
+// For standard ECMAScript alone, use TypeScriptRuntime.CreateProvider().
+```
+
+The optional library names are `lodash` and `dayjs`. Their declarations are
+not runtime implementations. On explicit request, pass a snapshot and context:
+
+```csharp
+var proposal = await checker.InferAsync(document.Snapshot, context, cancellationToken);
+if (proposal is { Incomplete: false })
+{
+    var proposed = JsonLanguage.MergeInferredSchema(existing, proposal.Schema);
+    // Review the diff, recheck the revisions and apply only on confirmation.
+}
+```
+
+The merge helper is in `EditorKit.Json`. It keeps existing constraints,
+annotations and requiredness, including nested properties and array items.
+It skips incompatible types, references and complex compositions. A partial
+proposal remains partial regardless of what the current contract contains.
+
+Alternatively, omit the runtime package and call
+`new TypeScriptOutputProvider(nodePath, compilerPath)` with trusted absolute
+paths to your Node executable and TypeScript's `lib/typescript.js` with its
+standard libraries. Never take these paths from a document or remote project.
+No PATH search, project config, extensions, download, or background daemon.
+One isolated compiler invocation receives the source and selected type facts
+over stdin. The compiler sees a virtual async function and standard library,
+not the expected OUT. It never runs the submitted script. The child receives
+no inherited environment. On Windows the provider supplies only `SystemRoot`
+from the OS Windows folder so Node can initialize. A local process is
+**not a security sandbox**.
+Do not supply a runtime you do not trust. The input limit is 65,536 UTF-16
+units and 1 MiB including context; the result is limited to 128 KiB. The child
+has a ten-second deadline and is stopped on cancellation. Broken syntax or
+unavailable inference may return null; do not silently substitute a different
+proposal. TypeScript `any`, unknown or non-JSON shapes are not reliable types.
+
+For source tests of this explicit-path adapter, set `EDITORKIT_TEST_NODE` and
+`EDITORKIT_TEST_TYPESCRIPT` to those two absolute paths. These settings are
+read by tests, not the library. The bundled verification needs neither.
+
+When a host supplies library types, pass a dictionary of virtual names and
+declaration **text** as the third constructor argument. Only relative
+`.d.ts` names using forward slashes are accepted. The provider snapshots
+up to 128 files within the shared 1 MiB request limit. Ambient declarations
+take precedence over generic hints on the same root. For example:
+
+```csharp
+var checker = new TypeScriptOutputProvider(nodePath, compilerPath,
+    new Dictionary<string, string>
+    {
+        ["node_modules/@types/shop/index.d.ts"] =
+            "export function first<T>(rows: readonly T[]): T;",
+        ["globals.d.ts"] = """declare const shop: Pick<typeof import("shop"), "first">;"""
+    });
+```
+
+The compiler resolves these names only in its virtual file map. Do not
+populate it from document references or untrusted project configuration.
+Use curated declarations for the actual runtime API, not all available methods.
+
+### JSON property editing
+
+Use `JsonLanguage.TryCreate(schema)` when unsupported schema features should let
+the host select a smaller explicit contract. It returns null on unsupported or
+invalid schemas. `Create` still throws for those errors.
+
+```csharp
+using System.Text.Json;
+using EditorKit.Json;
+
+var initial = JsonSerializer.SerializeToElement(25);
+var selection = JsonLanguage.SelectOrInsertProperty(document, "limit", initial);
+if (selection is { } value) editor.Select(value.Start, value.End);
+```
+
+On the document owner's thread, this selects an existing top-level value without
+changing the revision, or inserts a missing field in one undo step. The host owns
+the default value and the decision to edit; the SDK owns escaping, line endings
+and converting JSON offsets to UTF-16. Null means no safe selection or edit.
+
+### On-demand database names
+
+```csharp
+using EditorKit.Sql;
+
+var catalog = new SqlCatalog(SqlDialect.PostgreSql, [])
+{
+    Parameters = [new("session.region.code", "text")]
+};
+var language = SqlLanguage.CreateWithLookup(catalog, async (request, token) =>
+{
+    // Host implementation: enforce permissions, scope, deadline and result size.
+    var rows = await ReadNamesAsync(request.Relation, request.Prefix, token);
+    return [.. rows.Select(r => new SqlNameSuggestion(r.Label, r.QuotedName, r.Type))];
+});
+```
+
+Typing stays local. Explicit completion can add a second batch from the host.
+A null `Relation` requests qualified tables (for example label `app.Items`,
+insertion `app."Items"`). Otherwise the relation is already quoted for the selected
+dialect and the response supplies column identifiers. Never treat this as executable
+SQL. The SDK validates identifier edits, keeps aliases and projections scoped and
+replaces the appropriate part of the current revision. Return an empty batch when
+metadata is unavailable. Cancel reads on context changes. No connection is included.
+For a custom provider, the lower-level `ISqlCompletionProvider.GetLookup` on the
+plain `SqlLanguage.Create(catalog)` still exposes the lookup plan without I/O.
+
+Use `SqlIndex.FromMetadata` with the completeness flag from the catalog. Unknown
+coverage is not a missing index. Use `SqlLanguage.TryParseQualifiedName` when
+converting a user-entered qualified identifier to a pair of metadata keys.
+
 ## Write a provider
+
+### Local suggestions
 
 This minimal catalog completion only offers a value at the start of an empty logical line. It requires Core, not Avalonia. Both the list and the insertion range belong to the request.
 

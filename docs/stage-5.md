@@ -4,8 +4,8 @@
 Neither EditorKit.Core nor EditorKit.Avalonia depends on a compiler or a SQL parser.
 
 ```xml
-<PackageReference Include="EditorKit.CSharp" Version="0.1.0-preview.12" />
-<PackageReference Include="EditorKit.Sql" Version="0.1.0-preview.12" />
+<PackageReference Include="EditorKit.CSharp" Version="0.2.0-beta.16" />
+<PackageReference Include="EditorKit.Sql" Version="0.2.0-beta.16" />
 ```
 
 ## C# with Roslyn
@@ -41,10 +41,23 @@ a compilation with explicit metadata references. The host owns project loading.
 The adapter uses [Microsoft.CodeAnalysis.CSharp 5.0.0](https://www.nuget.org/packages/Microsoft.CodeAnalysis.CSharp/5.0.0)
 and its [semantic model](https://learn.microsoft.com/en-us/dotnet/csharp/roslyn-sdk/get-started/semantic-analysis).
 It never emits or executes the buffer. It does not run MSBuild, code generators or third-party analyzers.
-Results are for the active file, not project-wide find-usages. Completion looks up visible symbols or
+By default results are for the active file, not project-wide find-usages. Completion looks up visible symbols or
 receiver members, limits names and groups overloads by name; it is not the IDE's full completion engine.
 Call help targets a resolved method or a single candidate. A declaration outside the buffer has no local
 jump target. Inputs above 262,144 UTF-16 units get a limit notice; at most 200 diagnostics are displayed.
+
+To expose other open buffers for definitions and references, use the same immutable compilation:
+
+```csharp
+var language = CSharpLanguage.CreateProject(compilation, currentTree,
+    new CSharpBuffer(otherTree, new Uri("editor://workspace/other.cs"), otherBuffer.Snapshot));
+```
+
+The host maps a navigation event back to an approved buffer, verifies its snapshot and selects
+the returned span. Up to 31 peers are allowed. Each tree must belong to this compilation and
+match its snapshot exactly. Recreate the language when peers change. URIs do not open files.
+This is not an MSBuild workspace or a solution-wide index. [Formatting](stage-7.md) uses
+Roslyn normalization and checks syntax equivalence; invalid input and directives are declined.
 
 ## Supply SQL metadata
 
@@ -119,7 +132,7 @@ sealed class PricePolicy : ISqlValidator
 
 ### Validation boundary
 
-- A tolerant token pass supports a single outer SELECT, FROM/JOIN aliases, qualified columns, relation
+- For simple statements a tolerant token pass supports an outer SELECT, FROM/JOIN aliases, qualified columns, relation
   names and named parameters. Identifiers fold to lowercase when unquoted in PostgreSQL. ClickHouse
   uses case-sensitive catalog names. Completion never guesses between duplicate aliases or schemas.
   Ambiguous bare column filters are skipped. Only a uniquely matching column prefix offers a correction.
@@ -128,6 +141,7 @@ sealed class PricePolicy : ISqlValidator
   certify valid SQL. No general CTE, nested SELECT, union or procedural scope resolution. The adapter
   recognizes direct equality and range comparisons under conjunctions, not arbitrary expressions,
   OR branches or functions wrapping columns. A missing filter in this model is not proof of its absence.
+- [Query block completion](../src/EditorKit.Sql/SqlQueryBlocks.cs) also tracks named CTE outputs, aliased derived tables and separate UNION/EXCEPT/INTERSECT branches. It is bounded (128 blocks, depth 24). Explicit columns and aliases are useful here; do not rely on star expansion, correlated scopes, recursive CTE semantics or procedural SQL. Complex scopes do not inherit physical-table index hints.
 - PostgreSQL `NO_INDEX_FOR_FILTER` is advisory. It checks the leading column or equality-constrained
   preceding keys of the same alias in WHERE and JOIN ON. A complete unique key compared to values in
   WHERE suppresses additional index hints for that alias. This is not planner equivalence:

@@ -25,8 +25,8 @@ Use the [local feed](stage-2.md#install-locally) in a separate application. A mi
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="EditorKit.Wpf" Version="0.1.0-preview.12" />
-    <PackageReference Include="EditorKit.Json" Version="0.1.0-preview.12" />
+    <PackageReference Include="EditorKit.Wpf" Version="0.2.0-beta.16" />
+    <PackageReference Include="EditorKit.Json" Version="0.2.0-beta.16" />
   </ItemGroup>
 </Project>
 ```
@@ -75,7 +75,7 @@ Avalonia uses **Language**. Both accept exactly the same `EditorLanguage` instan
 - Ctrl+Space opens suggestions. Up/Down selects a proposal, Enter/Tab accepts it. F1 shows
   documentation, F8/Shift+F8 visits diagnostics, Ctrl+. offers a correction, Ctrl+M toggles a fold.
   F12/Shift+F12 and Ctrl+Shift+Space require a navigation or signature provider.
-- WPF does not include rectangular drag or the Playground's Find and Rename panels.
+- Alt+Shift+drag or `SelectRectangle` selects a column using shaped visual rows in both native views. The Playground Find and Rename panels belong to the Avalonia sample.
   Use the shared search and proposal interfaces from a host.
 
 ![WPF selection in a second independent view](wpf-views.png)
@@ -190,12 +190,12 @@ cross-view history. These are not system keyboard or assistive technology certif
 
 Packing enables [SDK package validation](https://learn.microsoft.com/en-us/dotnet/fundamentals/apicompat/package-validation/baseline-version-validator)
 and checks parameter names. For a baseline comparison supply the **previous** trusted
-packages. These examples use the preview.11 packages already present locally.
+packages. These examples use the preview.13 packages retained in a separate `artifacts/verified-0.1.0-preview.13` folder. Use a different folder for new builds.
 Use a fresh intermediate directory per comparison so incremental outputs cannot mask a change.
 
 ```sh
-dotnet pack EditorKit.slnx -c Release -p:PackageValidationBaselineVersion=0.1.0-preview.11 --source ./artifacts/packages --source "$HOME/.nuget/packages" --artifacts-path ./artifacts/check-portable-12
-dotnet pack EditorKit.Windows.slnx -c Release -p:PackageValidationBaselineVersion=0.1.0-preview.11 --source ./artifacts/packages --source "$HOME/.nuget/packages" --artifacts-path ./artifacts/check-windows-12
+dotnet pack EditorKit.slnx -c Release -p:PackageValidationBaselineVersion=0.1.0-preview.13 --source ./artifacts/verified-0.1.0-preview.13 --source "$HOME/.nuget/packages" --artifacts-path ./artifacts/check-portable-beta
+dotnet pack EditorKit.Windows.slnx -c Release -p:PackageValidationBaselineVersion=0.1.0-preview.13 --source ./artifacts/verified-0.1.0-preview.13 --source "$HOME/.nuget/packages" --artifacts-path ./artifacts/check-windows-beta
 ```
 
 A clean checkout does not contain baseline binaries. This offline command also needs all
@@ -203,4 +203,4 @@ external packages restored to the local cache. Do not use an unknown feed for an
 unpublished baseline. Ordinary builds and tests do not require old packages. The first
 WPF baseline is preview.10. Validate both solutions to include WPF as well as the portable libraries.
 Before release, also [test consumers from fresh caches](packaging.md) and check behavioral changes. Validation
-does not promise source or runtime stability. Versions are local previews, not a 1.0 contract.
+does not promise source or runtime stability. This prerelease does not establish a 1.0 contract.

@@ -11,7 +11,7 @@ dotnet pack EditorKit.slnx -c Release
 Add the absolute path of `artifacts/packages` as a **local** NuGet source alongside the existing Avalonia source in a separate application. For a throwaway Avalonia 12.1.4 desktop consumer, add this reference to its project:
 
 ```xml
-<PackageReference Include="EditorKit.Avalonia" Version="0.1.0-preview.12" />
+<PackageReference Include="EditorKit.Avalonia" Version="0.2.0-beta.16" />
 ```
 
 Restore using a fresh packages directory when re-testing the same local version. EditorKit.Core is transitive. Do not add project references or copy DLLs into the consumer. No global NuGet configuration changes are required. The package readme contains a minimal example. These are development packages, not a public release.
@@ -20,8 +20,9 @@ For an automated install from an isolated feed, use the [package checks](packagi
 
 ## What belongs where
 
-- The [core search API](../src/EditorKit.Core/SearchResults.cs) operates on a single immutable snapshot. Matching is literal, ordinal, case-insensitive by default, non-overlapping and optionally whole-word. No regular expressions. A match cannot bisect a grapheme or CRLF. Overlapping input windows let a match cross storage boundaries without flattening the document.
-- The results keep one offset per hit. The host can navigate using `FirstAtOrAfter`, display `Count` and convert a hit to a range using the indexer. Search on a worker, then check that the request, target view and snapshot are still current before setting `CodeEditor.Matches`. The control discards highlights on a document edit. A stale or read-only replacement is rejected by the core as well.
+- The [core search API](../src/EditorKit.Core/SearchResults.cs) operates on a single immutable snapshot. Matching is literal, ordinal, case-insensitive by default, non-overlapping and optionally whole-word. A match cannot bisect a grapheme or CRLF. Overlapping input windows let a match cross storage boundaries without flattening the document.
+- For regex use `SearchResults.FindPattern` on a worker. The Playground exposes it as `.*`. The .NET non-backtracking engine uses multiline, culture-invariant matching. Unsupported patterns (e.g. lookaround), timeouts and exceeded limits are errors, not empty results. The limits are 1,024 pattern units, 4,194,304 document units, 250 ms per match and 100,000 hits. The pattern search materializes the document, skips zero-width and partial text-element matches, and replaces with **literal** text, not capture expansion.
+- The results keep one offset per hit, plus lengths for patterns. Use `LengthAt` instead of the query length and `FirstIntersecting` for a viewport. The host can navigate using `FirstAtOrAfter`, display `Count` and convert a hit to a range using the indexer. Search on a worker, then check that the request, target view and snapshot are still current before setting `CodeEditor.Matches`. The control discards highlights on a document edit. A stale or read-only replacement is rejected by the core as well.
 - Call `Replace` or `ReplaceAll` with the corresponding live document. Check `FitsHistory` first. The conservative limit includes all removed and inserted UTF-16 units, even if some replacements would be identical. A replacement exceeding the undo budget is refused rather than silently clearing history. A non-empty batch is one history entry.
 - The [Avalonia control](../src/EditorKit.Avalonia/CodeEditor.cs) draws the visible portions of matches, selections and the caret. The [Playground find bar](../samples/EditorKit.Playground/MainWindow.Find.cs) owns debouncing, cancellation, query options, commands and feedback. It is an example host, not a required component of the control.
 
@@ -33,7 +34,10 @@ For an automated install from an isolated feed, use the [package checks](packagi
 | Next / previous with Find open | F3 / Shift+F3 or Cmd+G / Cmd+Shift+G | F3 / Shift+F3 or Ctrl+G / Ctrl+Shift+G |
 | Duplicate selection or line | Cmd+D | Ctrl+D |
 | Move or delete by word | Option + arrows, Backspace or Delete | Ctrl + arrows, Backspace or Delete |
-| Indent / outdent | Tab / Shift+Tab | Tab / Shift+Tab |
+| Indent / outdent or next / previous snippet field | Tab / Shift+Tab | Tab / Shift+Tab |
+| Format selection or document if supported | Option+Shift+F | Alt+Shift+F |
+
+[Command bindings, menus, bracket pairs and palettes](stage-7.md) are view-local.
 
 Enter in Find advances, Shift+Enter goes back, Enter in Replace replaces the selected hit and advances, and Escape closes the bar. Enter in code preserves leading indentation. Hold Shift to extend a selection during movement.
 

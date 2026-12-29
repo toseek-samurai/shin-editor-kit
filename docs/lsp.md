@@ -24,9 +24,31 @@ Only the two [C++ samples](../samples/EditorKit.Playground/Assets/Cpp) are regis
 
 ![Preview of four suggested C++ changes](clangd-rename.png)
 
+## Try TypeScript
+
+Point the sample at a trusted local [typescript-language-server](https://github.com/typescript-language-server/typescript-language-server) executable. Supply its TypeScript runtime separately. Neither dependency is included in a package. Use this **instead** of `--clangd`:
+
+```sh
+dotnet run --project samples/EditorKit.Playground -c Release -- --smoke --typescript /absolute/path/to/typescript-language-server
+```
+
+Omit `--smoke` for interactive use. The [two synthetic buffers](../samples/EditorKit.Playground/Assets/TypeScript) exercise typed member suggestions, signature help and imported definitions. No other buffers are registered. The child process is not a sandbox.
+
+## Optional proposals
+
+By default completions are plain text only. For a trusted server, construct the workspace
+with `EnableEditProposals = true` before opening the session. This opts in to:
+
+- Simple [numbered fields](https://code.visualstudio.com/docs/editing/userdefinedsnippets) in text order: `$1`, `${2:value}`, `$0`. No variables, transforms, repeated fields or choices.
+- [Completion edits](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.17/language/completion.md) such as a same-buffer import. Up to 64 disjoint secondary changes and 65,536 inserted units per batch. Acceptance and undo cover the entire proposal.
+- Explicit [quick fixes](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.17/language/codeAction.md) on Ctrl+. when no local alternative exists. Only enabled `quickfix` proposals with `edit.changes` for the exact active URI, no commands, annotations or document operations. At most six choices. The host still owns permission checks.
+
+The [protocol tests](../tests/EditorKit.Tests/LspTests.cs) exercise these restricted shapes.
+A server-specific smoke only proves the features requested in that scenario.
+
 ## Minimal nonvisual host
 
-Reference `EditorKit.Lsp` at `0.1.0-preview.12` from the [local feed](stage-2.md#install-locally).
+Reference `EditorKit.Lsp` at `0.2.0-beta.16` from the [local feed](stage-2.md#install-locally).
 Here the host passes a trusted absolute executable path and an absolute workspace directory.
 The document is virtual: no source file needs to be written. The sample uses clangd flags;
 other servers need their own arguments.
@@ -72,7 +94,7 @@ provider work off the UI thread. The Avalonia control already does this.
    A pinned older revision is not sent back over a live document. Top-level buffers only:
    [embedded regions](stage-4.md) are not automatically shared with external processes.
 3. **Features.** Negotiate full relative semantic tokens (up to 50,000), plain completions
-   (up to 100 from the first 512; no snippets, commands or secondary edits), signatures,
+   (up to 100 from the first 512; no commands; snippets and secondary edits require opt-in), signatures,
    definitions, references (first 4,096) and preview rename. Versioned push diagnostics
    (up to 200) replace the current report. Ignore unversioned reports; `HasDiagnosticReport`
    distinguishes absence from a valid empty report. Boundaries apply to interpreted results,

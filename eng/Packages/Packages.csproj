@@ -3,4 +3,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>EditorKit.Packaging</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/EditorKit.JavaScript/RuntimePayload.cs" Link="RuntimePayload.cs" />
+  </ItemGroup>
 </Project>

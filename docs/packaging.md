@@ -1,6 +1,6 @@
 # Package verification and release checklist
 
-EditorKit is a preview. The [workflow](../.github/workflows/ci.yml) and the
+EditorKit is in [local beta](beta.md). The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
 a release, reserves an ID, requests publishing access or uploads to NuGet.
 
@@ -29,11 +29,56 @@ go to `artifacts/packages/`. That directory can contain older builds and is **no
 a candidate feed. A local pack may include uncommitted edits while the repository
 field still names HEAD. Never release such a build.
 
+## Optional TypeScript runtime
+
+The default set remains nine library/symbol pairs. To also produce the
+asset-only `EditorKit.TypeScript.Runtime` package, use the same flag at
+every step. No Node installation, npm or source checkout of a consuming
+application is needed.
+
+```sh
+dotnet run --project eng/Packages -c Release -- verify-runtime-inputs
+dotnet run --project eng/Packages -c Release -- pack artifacts/verified-0.2.0-beta.16 --with-typescript
+dotnet run --project eng/Packages -c Release -- inspect artifacts/verified-0.2.0-beta.16 --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/verified-0.2.0-beta.16 --with-typescript
+```
+
+Only the [producer](../eng/Packages/TypeScriptAssets.cs) downloads upstream
+archives. The first command is a preflight; packing also verifies the inputs.
+Both reuse the ignored `artifacts/verified-inputs` cache and recheck every
+digest. Missing inputs require network access; a bad digest stops the build.
+Review the pinned [Node.js 24.24.0 checksums](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)
+and npm SHA-512 integrity values for [TypeScript 5.9.3](https://registry.npmjs.org/typescript/5.9.3),
+[@types/lodash 4.17.28](https://registry.npmjs.org/@types%2flodash/4.17.28)
+and [Day.js 1.11.23](https://registry.npmjs.org/dayjs/1.11.23) on updates.
+Review the selected files and [payload fingerprints](../src/EditorKit.JavaScript/RuntimePayload.cs)
+separately. The pack includes Node, typescript.js, ECMAScript declarations,
+selected library types and upstream notices, not npm, npx, the CLI or vendor
+JavaScript implementations. The runtime has no library DLL or symbol package.
+
+The [transitive targets](../eng/TypeScriptRuntime/EditorKit.TypeScript.Runtime.targets)
+copy common files and one native executable to `EditorKit-TypeScript/` beside
+the final host. The RID is the publish/build target, otherwise the SDK host:
+`osx-arm64`, `linux-x64` (glibc) or `win-x64`. Other targets must omit this
+package. Ship this directory intact, even for single-file apps. Preserve Unix
+execute permissions when archiving and test the final installed app. The SDK
+rejects unrecognized payloads; it never installs a replacement or searches PATH.
+See [embedding](embedding.md#optional-typescript-inference) for both provider options.
+
+On macOS the hyphen in the directory name matters: a dotted directory under
+`Contents/MacOS` failed as an unrecognized nested bundle. Local ad hoc signing
+with `codesign --force --deep --sign -` rewrites Node. The factory permits the
+exact upstream fingerprint and one separately reviewed ad hoc fingerprint,
+including the license file. Input and archive checks accept only upstream
+bytes. The common files are checked identically in both cases. A different
+signing toolchain or identity needs its own qualification; do not disable
+the check or copy a hash from an untrusted installation.
+
 ## What CI checks
 
 Pull requests, pushes to main and manual runs use read-only repository permissions.
-The Ubuntu producer builds the portable solution and packs only the additional WPF
-project, not the three libraries shared between the two solutions a second time.
+The Ubuntu producer packs the portable solution, the additional WPF
+project and the optional runtime once for the entire matrix.
 It retains one candidate artifact for seven days. The artifact exists **before**
 the matrix finishes; its existence does not imply success.
 
@@ -45,14 +90,14 @@ the matrix finishes; its existence does not imply success.
 
 The matrix does not stop other OS jobs after the first failure. On failure,
 available synthetic window renders under `artifacts/smoke/` are kept for three days.
-The Linux display command is `xvfb-run -a -s "-screen 0 1600x1000x24" dotnet run --project eng/Packages -c Release --no-build -- verify`
+The Linux display command is `xvfb-run -a -s "-screen 0 1600x1000x24" dotnet run --project eng/Packages -c Release --no-build -- verify --with-typescript`
 after the Release build and dependency installation shown in the workflow.
 Hardware IMEs, screen readers and moving windows between physical displays still
 need [manual qualification](stage-6.md#input-and-accessibility).
 
 ### Package contract
 
-The [allowed dependency graph](../eng/Packages/PackageSet.cs) lists nine packages:
+The [allowed dependency graph](../eng/Packages/PackageSet.cs) lists nine libraries:
 Core, Json, CSharp, JavaScript, Markdown, Sql, Lsp, Avalonia and Wpf under
 `EditorKit.*`. One version comes from [Directory.Build.props](../Directory.Build.props).
 Core has no package dependencies. Only Wpf targets Windows. Neither the benchmark
@@ -77,6 +122,13 @@ versions and NuGet SHA-512 values in each assets file with the actual archives.
 The temporary restore cache and build outputs are removed after the run; the input candidate
 is preserved. [Avalonia build telemetry](https://github.com/AvaloniaUI/Avalonia/wiki/Telemetry)
 is disabled for the check so its collector does not hold the Windows cache open.
+
+With `--with-typescript`, only the test consumer opts into the runtime. The
+verifier also publishes that host to a separate directory and runs the checker
+tests with an empty PATH, no external tool overrides and no skipped tests.
+An invalid parent `NODE_OPTIONS` value catches accidental inheritance by Node.
+On macOS it repeats them inside an ad hoc signed and verified test bundle.
+The ordinary sample hosts must not pick up the runtime.
 
 ## Before a future publication
 

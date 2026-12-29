@@ -1,7 +1,15 @@
 # EditorKit for .NET 10
 
+For app-local inference, add the **matching version** of the optional
+`EditorKit.TypeScript.Runtime` package alongside `EditorKit.JavaScript`.
+Call `TypeScriptRuntime.CreateProvider()` once off the UI thread. This ships
+Node and TypeScript next to the executable for osx-arm64, win-x64 or
+linux-x64. No installer or package manager runs in the application.
+Keep the complete `EditorKit-TypeScript` directory and notices when deploying.
+Redistributed files retain their upstream licenses.
+
 An embeddable editor for .NET desktop applications. Share one document between views
-without sharing their selections, scrolling or zoom. This is a preview API.
+without sharing their selections, scrolling or zoom. This is a beta API; it may change before 1.0.
 
 | Package | What it provides |
 | --- | --- |
@@ -9,7 +17,8 @@ without sharing their selections, scrolling or zoom. This is a preview API.
 | EditorKit.Avalonia | Native Avalonia 12 control for macOS, Linux and Windows |
 | EditorKit.Wpf | Native WPF control for Windows, independent of Avalonia |
 | EditorKit.Json | Local schema hints and diagnostics |
-| EditorKit.JavaScript, EditorKit.Markdown | Embedded languages in tagged templates and fenced blocks |
+| EditorKit.JavaScript | Host-defined async function bodies and embedded languages in tagged templates |
+| EditorKit.Markdown | Embedded languages in fenced blocks |
 | EditorKit.CSharp | Local Roslyn services |
 | EditorKit.Sql | PostgreSQL and ClickHouse catalogs, offline validation and host-supplied estimated PostgreSQL plans |
 | EditorKit.Lsp | Opt-in sessions with a trusted external language server |
@@ -91,8 +100,9 @@ public sealed class EditorWindow : Window
 - Keep writes on the UI thread. Capture immutable snapshots for background work. Validate request, context, view and snapshot before displaying results. The host handles storage, encoding, permissions and persistence.
 - Use `new EditorLanguage(Analyzer: analyzer, Completion: provider)` for custom capabilities. Either provider is optional. No process-wide registration. Replace the instance on a context change. Report provider failures through `LanguageFailed`; avoid logging source text.
 - Set `Editor.ShowInlineDiagnostics` per pane. F8 and Shift+F8 navigate issues; `Editor.GoToNextDiagnostic()` is the same forward command. The host can read `Editor.DiagnosticAtCaret` and `Editor.HighestDiagnosticSeverity` without rescanning the list. Pinned views never offer fixes.
+- Both adapters expose `Keymap`, `TryExecute`, `Palette`, `GutterMarker`, `SelectRectangle` and opt-in `AutoPairBrackets`. Shift+Alt+F requests formatting when supported. `CompletionSources` combines up to eight ordered providers; Tab and Shift+Tab move between template fields.
 - Use Ctrl+Space for suggestions, F1 for documentation, Ctrl+. for a proposed fix, Enter to accept and Escape to cancel. A correction is explicit and undoable.
-- JSON supports a local subset: single type, properties, required, boolean additionalProperties, one items schema, enum, default and description. Unsupported constraints are rejected. URLs and references are never fetched. Beyond 1,048,576 UTF-16 units or 131,072 tokens, analysis reports a limit and completion stops. This is not full JSON Schema validation.
+- JSON supports a local subset: single type, properties, required, boolean additionalProperties, one items schema, enum or const, string/array length limits, default, description and nonrecursive named references in root $defs or definitions. Unsupported constraints are rejected. URLs and references are never fetched. Beyond 1,048,576 UTF-16 units or 131,072 tokens, analysis reports a limit and completion stops. This is not full JSON Schema validation.
 
 ## Multiple carets
 
@@ -128,6 +138,16 @@ Null index metadata is unknown. An empty array means known to have no indexes.
 PostgreSQL index advice is heuristic and does not predict a query plan.
 Add trusted offline rules via ISqlValidator. This package does not execute SQL.
 
+For an incomplete catalog use `SqlLanguage.CreateWithLookup`. Only explicit
+completion requests additional identifiers from the host. The editor never sends
+the document to the lookup callback. Supply dotted bindings as ordinary parameters.
+Use `JavaScriptLanguage.CreateFunctionBody` with a `JavaScriptContext` to describe
+globals, functions, arguments and results in async scripts. Set an optional
+`JavaScriptContext.OutputSchema` for local return warnings. Use
+`IJavaScriptAnalyzer.InferOutput` off the UI thread for a proposal. Inspect
+`Incomplete`, `Gaps` and `CallPaths` before use. Inference does not replace validation. See
+[host context examples](https://github.com/toseek-samurai/shin-editor-kit/blob/main/docs/embedding.md#use-a-host-context).
+
 Pass `PostgresPlan.Parse(snapshot, catalog, estimatedJson)` as an additional validator to
 `SqlLanguage.Create`. Supply only a PostgreSQL estimated JSON plan obtained by your application,
 and check the snapshot and catalog identities again before display. No database client is included.
@@ -135,6 +155,12 @@ and check the snapshot and catalog identities again before display. No database 
 For an external server, reference EditorKit.Lsp and opt in with `LspSession.StartAsync` or
 `LspSession.ConnectAsync`. Consult the [LSP host contract](https://github.com/toseek-samurai/shin-editor-kit/blob/main/docs/lsp.md)
 before sharing any text. Server binaries, file access and applying proposed edits belong to the host.
+
+Use `JsonLanguage.SelectOrInsertProperty(document, name, initialValue)` on the
+document owner's thread. Pass a JsonElement seed. The result selects an existing
+root property or the newly inserted value without reformatting other properties.
+Invalid or duplicate input is not modified. See the
+[JSON example](https://github.com/toseek-samurai/shin-editor-kit/blob/main/docs/embedding.md#json-property-editing).
 
 ## Optional embeddings
 

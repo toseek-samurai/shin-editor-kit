@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -70,6 +71,15 @@ internal static class Consumers
             </PropertyGroup>
             """));
         var expected = new HashSet<string> { "EditorKit.Core" };
+        bool runtime = packages.IncludesRuntime && name == "EditorKit.Tests";
+        if (runtime)
+        {
+            expected.Add(TypeScriptAssets.Id);
+            project.Add(new XElement("ItemGroup",
+                new XElement("PackageReference", new XAttribute("Include", TypeScriptAssets.Id))));
+            project.Add(new XElement("PropertyGroup",
+                new XElement("DefineConstants", "$(DefineConstants);EDITORKIT_BUNDLED_TYPESCRIPT")));
+        }
         foreach (var reference in project.Descendants("ProjectReference").ToList())
         {
             var id = Path.GetFileNameWithoutExtension(reference.Attribute("Include")!.Value);
@@ -88,13 +98,71 @@ internal static class Consumers
         Dotnet.Run("build", path, "-c", "Release", "--disable-build-servers", "-nr:false",
             $"-p:RestoreConfigFile={config}", $"-p:RestorePackagesPath={Path.Combine(root, "packages")}");
         CheckAssets(Path.Combine(host, "obj", "project.assets.json"), expected, packages);
+        var framework = project.Descendants("TargetFramework").Last().Value;
+        string output = Path.Combine(host, "bin", "Release", framework);
+        if (Directory.Exists(Path.Combine(output, "EditorKit-TypeScript")) != runtime)
+            throw new InvalidDataException($"Unexpected runtime selection for {name}.");
         if (name == "EditorKit.Tests")
+        {
             Dotnet.Run("test", "--project", path, "-c", "Release", "--no-build", "--no-restore");
+            if (runtime) VerifyPublished(path, root);
+        }
         else
         {
-            var framework = project.Descendants("TargetFramework").Last().Value;
-            Dotnet.Run(Path.Combine(host, "bin", "Release", framework, name + ".dll"), "--smoke");
+            Dotnet.Run(Path.Combine(output, name + ".dll"), "--smoke");
         }
+    }
+
+    private static void VerifyPublished(string project, string root)
+    {
+        string published = Path.Combine(root, "published consumer");
+        Dotnet.Run("publish", project, "-c", "Release", "--no-restore", "--no-build", "-o", published,
+            $"-p:RestorePackagesPath={Path.Combine(root, "packages")}");
+        RunCheckerTests(published);
+        if (!OperatingSystem.IsMacOS()) return;
+
+        // Exercise bundle discovery and the re-signed executable, not just dotnet publish.
+        var bundle = Path.Combine(root, "EditorKit Probe.app");
+        var contents = Directory.CreateDirectory(Path.Combine(bundle, "Contents")).FullName;
+        var mac = Path.Combine(contents, "MacOS");
+        RunTool("/bin/cp", "-R", published, mac);
+        File.WriteAllText(Path.Combine(contents, "Info.plist"), """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0"><dict>
+              <key>CFBundleExecutable</key><string>EditorKit.Tests</string>
+              <key>CFBundleIdentifier</key><string>org.editorkit.probe</string>
+              <key>CFBundlePackageType</key><string>APPL</string>
+            </dict></plist>
+            """);
+        RunTool("/usr/bin/codesign", "--force", "--deep", "--sign", "-", bundle);
+        RunTool("/usr/bin/codesign", "--verify", "--deep", "--strict", bundle);
+        RunCheckerTests(mac);
+
+        static void RunTool(string path, params string[] arguments)
+        {
+            var info = new ProcessStartInfo(path) { UseShellExecute = false };
+            foreach (var argument in arguments) info.ArgumentList.Add(argument);
+            using var process = Process.Start(info)!;
+            process.WaitForExit();
+            if (process.ExitCode != 0) throw new InvalidOperationException($"macOS runtime probe failed: {path}.");
+        }
+    }
+
+    private static void RunCheckerTests(string published)
+    {
+        var start = new ProcessStartInfo("dotnet") { WorkingDirectory = published, UseShellExecute = false };
+        start.ArgumentList.Add("EditorKit.Tests.dll");
+        start.ArgumentList.Add("-class");
+        start.ArgumentList.Add("EditorKit.Tests.TypeScriptOutputTests");
+        start.ArgumentList.Add("-failSkips");
+        start.Environment["PATH"] = "";
+        foreach (var name in new[] { "EDITORKIT_TEST_NODE", "EDITORKIT_TEST_TYPESCRIPT", "NODE_PATH" })
+            start.Environment.Remove(name);
+        // Node must not inherit options from the embedding process.
+        start.Environment["NODE_OPTIONS"] = "--invalid-editorkit-parent-option";
+        using var process = Process.Start(start)!;
+        process.WaitForExit();
+        if (process.ExitCode != 0) throw new InvalidOperationException("App-local TypeScript checker failed after publish.");
     }
 
     private static void CopySources(string from, string to)

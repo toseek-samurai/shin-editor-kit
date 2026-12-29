@@ -2,10 +2,11 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Language injections for JavaScript documents in EditorKit.</Description>
+    <Description>Host-defined JavaScript function bodies, completion and tagged template languages for EditorKit.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />
     <PackageReference Include="Acornima" />
+    <EmbeddedResource Include="TypeScriptOutput.cjs" LogicalName="EditorKit.JavaScript.TypeScriptOutput.cjs" />
   </ItemGroup>
 </Project>

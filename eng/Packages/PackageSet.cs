@@ -6,7 +6,7 @@ using System.Xml.Linq;
 
 namespace EditorKit.Packaging;
 
-internal sealed class PackageSet(string directory, string version, string? revision)
+internal sealed class PackageSet(string directory, string version, string? revision, bool includeRuntime)
 {
     // Portable PDB Embedded Source record, ECMA-335 extension used by Roslyn.
     private static readonly Guid EmbeddedSource = new("0E8A571B-6926-466E-B4AD-8AB04611F5FE");
@@ -27,12 +27,14 @@ internal sealed class PackageSet(string directory, string version, string? revis
 
     public string Feed => directory;
     public string Version => version;
-    public IEnumerable<string> Ids => Dependencies.Keys;
+    public bool IncludesRuntime => includeRuntime;
+    public IEnumerable<string> Ids => includeRuntime ? Dependencies.Keys.Append(TypeScriptAssets.Id) : Dependencies.Keys;
     public string Archive(string id) => Path.Combine(directory, $"{id}.{version}.nupkg");
 
     public void Inspect(bool writeChecksums)
     {
-        var files = Ids.SelectMany(id => new[] { Archive(id), Path.ChangeExtension(Archive(id), ".snupkg") })
+        var files = Dependencies.Keys.SelectMany(id => new[] { Archive(id), Path.ChangeExtension(Archive(id), ".snupkg") })
+            .Concat(includeRuntime ? [Archive(TypeScriptAssets.Id)] : Array.Empty<string>())
             .Order(StringComparer.Ordinal).ToArray();
         var manifest = Path.Combine(directory, "SHA256SUMS");
         string[] expected = writeChecksums ? files : [.. files, manifest];
@@ -42,6 +44,7 @@ internal sealed class PackageSet(string directory, string version, string? revis
             throw new InvalidDataException($"Missing or unexpected candidate files: {string.Join(", ", actual)}");
 
         foreach (var (id, dependencies) in Dependencies) InspectPair(id, dependencies);
+        if (includeRuntime) TypeScriptAssets.Inspect(Archive(TypeScriptAssets.Id), version);
         var hashes = files.Select(path =>
         {
             using var file = File.OpenRead(path);
@@ -50,7 +53,8 @@ internal sealed class PackageSet(string directory, string version, string? revis
         if (writeChecksums) File.WriteAllText(manifest, string.Join('\n', hashes) + "\n");
         else if (!File.ReadLines(manifest).SequenceEqual(hashes))
             throw new InvalidDataException("Candidate bytes do not match SHA256SUMS.");
-        Console.WriteLine($"Verified {Dependencies.Count} package/symbol pairs, version {version} in {directory}");
+        string runtime = includeRuntime ? " and TypeScript runtime" : "";
+        Console.WriteLine($"Verified {Dependencies.Count} package/symbol pairs{runtime}, version {version} in {directory}");
     }
 
     private void InspectPair(string id, string[] dependencies)
@@ -116,7 +120,7 @@ internal sealed class PackageSet(string directory, string version, string? revis
         return data;
     }
 
-    private static XElement CheckFiles(ZipArchive archive, string id, string version, string[] payload)
+    internal static XElement CheckFiles(ZipArchive archive, string id, string version, string[] payload)
     {
         var contents = archive.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal);
         string[] expected = [.. payload, "_rels/.rels", "[Content_Types].xml", id + ".nuspec",

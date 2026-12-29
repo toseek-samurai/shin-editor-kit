@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Optional app-local Node.js and TypeScript runtime assets for EditorKit.JavaScript.</Description>
+    <PackageLicenseExpression></PackageLicenseExpression>
+    <PackageLicenseFile>THIRD-PARTY-NOTICES.txt</PackageLicenseFile>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- Asset-only pack: the payload is validated by eng/Packages, not assembly API comparison. -->
+    <EnablePackageValidation>false</EnablePackageValidation>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeStage)' != ''">
+    <None Include="$(RuntimeStage)/tools/**/*" Pack="true" PackagePath="tools/" />
+    <None Include="$(RuntimeStage)/THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
+    <None Update="EditorKit.TypeScript.Runtime.targets" Pack="true" PackagePath="buildTransitive/" />
+  </ItemGroup>
+  <Target Name="RequireRuntimeStage" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('$(RuntimeStage)/tools/common/lib/typescript.js')" Text="Use the EditorKit package producer with --with-typescript." />
+  </Target>
+</Project>

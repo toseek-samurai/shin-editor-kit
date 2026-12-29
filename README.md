@@ -1,10 +1,10 @@
 # EditorKit
 
-An experimental, embeddable .NET desktop code editor. One in-memory document can drive multiple native views. Each view owns its own selections, viewport and zoom; edits and history belong to the document.
+An embeddable .NET desktop code editor. One in-memory document can drive multiple native views. Each view owns its own selections, viewport and zoom; edits and history belong to the document.
 
 ![EditorKit Playground with two independently scrolled views of a TypeScript sample](docs/playground.png)
 
-[Embedding guide](docs/embedding.md) · [Language SDK](docs/stage-3.md) · [Injections](docs/stage-4.md) · [Performance](docs/performance.md) · [Glossary](GLOSSARY.md)
+[Embedding guide](docs/embedding.md) · [Commands and extensions](docs/stage-7.md) · [Language SDK](docs/stage-3.md) · [Injections](docs/stage-4.md) · [Performance](docs/performance.md) · [Glossary](GLOSSARY.md)
 
 ## Run the playground
 
@@ -20,7 +20,9 @@ The samples are synthetic. Change a line in one pane and undo in the other. Try 
 
 Pin a revision in pane B, then select several lines in A and press Tab or Shift+Tab. The block changes as one transaction. B stays read-only until you unpin it. Switching samples or closing the split releases the pinned view. An asterisk marks a modified revision.
 
-Use the toolbar to toggle soft wrapping and line numbers for the active pane. Open Find with Cmd+F on macOS or Ctrl+F on Windows/Linux. Only the active pane is searched. Replace All is a single undoable edit. A pinned view supports searching but not replacement.
+Use the toolbar to toggle soft wrapping and line numbers for the active pane. Open Find with Cmd+F on macOS or Ctrl+F on Windows/Linux. Only the active pane is searched. Replace All is a single undoable edit. A pinned view supports searching but not replacement. Select `.*` for bounded regex search. Replacements are literal.
+
+Open the editor context menu to enable automatic bracket pairs, format a selection or choose a quick fix. Try Alt+Shift+F in JSON or C#. For a separate typed project, see the [optional TypeScript sample](docs/lsp.md#try-typescript).
 
 ## Edit several places at once
 
@@ -86,16 +88,20 @@ Bind a second control to the same instance for another live view, or give it `Ed
 
 ## Verify
 
-The [CI workflow](.github/workflows/ci.yml) builds one set of preview packages and
+The [CI workflow](.github/workflows/ci.yml) builds one set of prerelease packages and
 checks those same bytes on Ubuntu, macOS and Windows. To reproduce the
 [package and consumer checks](docs/packaging.md) locally from a Git checkout:
 
 ```sh
-dotnet run --project eng/Packages -c Release -- pack
-dotnet run --project eng/Packages -c Release -- verify
+dotnet run --project eng/Packages -c Release -- pack --with-typescript
+dotnet run --project eng/Packages -c Release -- verify --with-typescript
 ```
 
 Use an empty `artifacts/candidate/` (or pass a new directory to both commands).
+Omit `--with-typescript` on both commands for just the nine library packages.
+The [optional runtime](docs/packaging.md#optional-typescript-runtime) lets an
+application [infer JavaScript return shapes](docs/embedding.md#optional-typescript-inference)
+without installing Node or TypeScript on the user's machine.
 The verification runs native windows and needs a display. Neither command publishes.
 For ordinary development against project references:
 
@@ -110,6 +116,8 @@ The native smoke opens a window, exercises the synthetic samples, saves only its
 
 For a [timed desktop workload](docs/performance.md#desktop-endurance), use
 `dotnet run --project samples/EditorKit.Playground -c Release -- --soak-seconds 600`.
+For the [large-file probe](docs/performance.md#large-files) with two live views, run
+`dotnet run --project samples/EditorKit.Playground -c Release -- --large-smoke`.
 See [input and accessibility](docs/stage-6.md#input-and-accessibility) for the IME, scaling and Windows UI Automation checks.
 
 For [native WPF and WinForms embedding](docs/stage-6.md), open `EditorKit.Windows.slnx`. The WPF package has no Avalonia dependency. The WinForms sample shares a document across both toolkits. On Windows:
@@ -123,9 +131,9 @@ dotnet run --project samples/EditorKit.WinForms -c Release -- --smoke
 
 ## Project status
 
-The current focus is [cross-platform package verification](docs/packaging.md).
+The local **0.2.0-beta.16** build focuses on [extending the editor](docs/stage-7.md) and [cross-platform package verification](docs/packaging.md).
 The control is custom-drawn, not a wrapper around a browser, TextBox or AvaloniaEdit.
-The latter is referenced **only** by the comparison project. There is no stable public API or public package.
+The latter is referenced **only** by the comparison project. The [beta qualification record](docs/beta.md) separates verified behavior from open checks. There is no stable public API or public package.
 
 Start with the [document model](docs/stage-1.md) and [embeddable control](docs/stage-2.md).
 Explore [language services](docs/stage-5.md), [LSP sessions](docs/lsp.md) and

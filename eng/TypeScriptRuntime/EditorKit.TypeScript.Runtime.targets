@@ -1,0 +1,35 @@
+<Project>
+  <!-- Only the final executable should carry these files, including when
+       the runtime package was referenced by a library higher up the graph. -->
+  <Target Name="EditorKitSelectTypeScript" BeforeTargets="AssignTargetPaths"
+          Condition="'$(DesignTimeBuild)' != 'true' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe' Or '$(IsTestProject)' == 'true')">
+    <PropertyGroup>
+      <_EditorKitRid>$(RuntimeIdentifier)</_EditorKitRid>
+      <_EditorKitRid Condition="'$(_EditorKitRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_EditorKitRid>
+      <_EditorKitTools>$(MSBuildThisFileDirectory)../tools</_EditorKitTools>
+    </PropertyGroup>
+    <Error Condition="'$(_EditorKitRid)' != 'osx-arm64' And '$(_EditorKitRid)' != 'win-x64' And '$(_EditorKitRid)' != 'linux-x64'"
+           Text="EditorKit.TypeScript.Runtime is unavailable for '$(_EditorKitRid)'. Use a supported RID or omit the optional package." />
+    <ItemGroup>
+      <!-- A directory with a dot under Contents/MacOS is treated as a nested bundle by codesign. -->
+      <_EditorKitCommon Include="$(_EditorKitTools)/common/**/*" />
+      <_EditorKitNative Include="$(_EditorKitTools)/$(_EditorKitRid)/**/*" />
+      <Content Include="@(_EditorKitCommon)"
+               Link="EditorKit-TypeScript/common/%(_EditorKitCommon.RecursiveDir)%(_EditorKitCommon.Filename)%(_EditorKitCommon.Extension)"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+               ExcludeFromSingleFile="true" Visible="false" />
+      <Content Include="@(_EditorKitNative)"
+               Link="EditorKit-TypeScript/%(_EditorKitNative.Filename)%(_EditorKitNative.Extension)"
+               CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+               ExcludeFromSingleFile="true" Visible="false" />
+    </ItemGroup>
+  </Target>
+
+  <!-- NuGet extraction does not guarantee that an executable retains its mode. -->
+  <Target Name="EditorKitBuildNodeMode" AfterTargets="Build" Condition="'$(_EditorKitRid)' != '' And '$(_EditorKitRid)' != 'win-x64' And '$(OS)' != 'Windows_NT'">
+    <Exec WorkingDirectory="$(TargetDir)" Command="chmod 755 EditorKit-TypeScript/node" />
+  </Target>
+  <Target Name="EditorKitPublishNodeMode" AfterTargets="Publish" Condition="'$(_EditorKitRid)' != '' And '$(_EditorKitRid)' != 'win-x64' And '$(OS)' != 'Windows_NT'">
+    <Exec WorkingDirectory="$(PublishDir)" Command="chmod 755 EditorKit-TypeScript/node" />
+  </Target>
+</Project>

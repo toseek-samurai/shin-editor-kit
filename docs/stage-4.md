@@ -14,9 +14,9 @@ Two optional host adapters reuse the [language SDK](stage-3.md). The editor stil
 Use the [local feed](stage-2.md#install-locally). Install only the adapters you need. These optional packages do not reference each other or Avalonia.
 
 ```xml
-<PackageReference Include="EditorKit.Markdown" Version="0.1.0-preview.12" />
-<PackageReference Include="EditorKit.JavaScript" Version="0.1.0-preview.12" />
-<PackageReference Include="EditorKit.Json" Version="0.1.0-preview.12" />
+<PackageReference Include="EditorKit.Markdown" Version="0.2.0-beta.16" />
+<PackageReference Include="EditorKit.JavaScript" Version="0.2.0-beta.16" />
+<PackageReference Include="EditorKit.Json" Version="0.2.0-beta.16" />
 ```
 
 ```csharp
@@ -44,7 +44,7 @@ In an Avalonia host set `editor.Document = document` and `editor.Language = note
 2. Use `new TextProjection(snapshot, region)` for a literal slice. Its content shares the immutable text tree. Both ends are valid insertion points. Use ordered, disjoint `ProjectionChange` entries in **absolute host UTF-16 offsets** for decoded escapes or substitutions. Escape boundaries map as a whole. A hole supplies synthetic text but never accepts a write across it. A collapsed join has no unique reverse mapping.
 3. Assign each child a `LanguageRegion`. Order regions by source, placing outer regions before contained ones. Siblings must not overlap; nested regions belong inside holes. Keep host tokens out of child literals. Choose the narrowest real region for completion. If a provider reports zero tokens, it does not gain ownership of another language's text.
 4. Supply `Encode` when the host has special quoting rules. It must preserve concatenation so the editor can translate snippet stops. Supply `Allows` to reject delimiter changes in the **combined** host edit batch. These functions prepare data on a worker, not callbacks during acceptance.
-5. Discard results on a context change. The projection translates tokens, hover spans, diagnostics, folds, completions, placeholder offsets and all edits of a quick fix. A decoration can split around a hole. A diagnostic crossing a hole can appear on its first real fragment without a fix. A replacement must map in full; no partial application. An accepted fix still uses the [Core editing checks](embedding.md#offer-explicit-fixes).
+5. Discard results on a context change. The projection translates tokens, hover spans, diagnostics, folds, completions, all editable fields, secondary edits and every alternative of a quick fix. Signature help and local definition/reference requests are routed through the same region. External targets still require host approval. Use `LanguageLayout.OuterSignatures` and `OuterNavigation` for the host. No automatic cross-language formatting, rename or forwarding to a server. A decoration can split around a hole. A diagnostic crossing a hole can appear on its first real fragment without a fix. A replacement must map in full; no partial application. An accepted fix still uses the [Core editing checks](embedding.md#offer-explicit-fixes).
 
 A host layout and successful merged analysis are shared by views requesting the same revision and provider instance. One latest snapshot key is retained weakly. Cancelling one pane does not cache its failed analysis; another may retry. Completion needs the structural parse but does not wait for the combined diagnostics. The parser itself is synchronous on a worker. No incremental host parser is claimed.
 
