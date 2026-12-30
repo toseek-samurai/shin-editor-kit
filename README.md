@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="#try-the-playground">Try the Playground</a> &nbsp; / &nbsp;
+  <a href="https://www.nuget.org/packages/Shin.EditorKit.Avalonia/1.0.0-rc.5">NuGet</a> &nbsp; / &nbsp;
   <a href="docs/package.md">Quickstart</a> &nbsp; / &nbsp;
   <a href="docs/README.md">Documentation</a> &nbsp; / &nbsp;
   <a href="https://github.com/toseek-samurai/shin-editor-kit/actions/workflows/ci.yml">CI</a>
@@ -36,11 +37,15 @@ See the [guided tour](docs/playground.md) for more examples and shortcuts.
 
 ## Put an editor in your app
 
-**1.0.0-rc.5** is a release candidate. [Build the local packages](docs/package.md)
-or use project references. This candidate has not been published to nuget.org.
+**1.0.0-rc.5** is available on [NuGet](https://www.nuget.org/packages/Shin.EditorKit.Avalonia/1.0.0-rc.5)
+as a prerelease. In an Avalonia 12 app targeting .NET 10, add the control and JSON provider:
 
-In an initialized Avalonia 12 app, reference `Shin.EditorKit.Avalonia` and
-`Shin.EditorKit.Json`. This is a complete editor with two allowed values for `mode`:
+```sh
+dotnet package add Shin.EditorKit.Avalonia --version "[1.0.0-rc.5]"
+dotnet package add Shin.EditorKit.Json --version "[1.0.0-rc.5]"
+```
+
+Create the editor on the UI thread after Avalonia starts. This schema allows two values for `mode`:
 
 ```csharp
 using EditorKit.Avalonia;
@@ -73,6 +78,7 @@ provider to `LanguageServices`. Neither control hosts a browser.
 
 [![A proposed JSON correction in a Markdown notebook](docs/notebook-fix.png)](docs/stage-4.md)
 
+See the [package map](docs/package.md#package-map) for all ten packages.
 Your app decides which metadata to expose, when to save and whether to run code.
 The [core](src/EditorKit.Core) has no package dependencies. Choose a desktop view
 and only the providers you need. A language server and the

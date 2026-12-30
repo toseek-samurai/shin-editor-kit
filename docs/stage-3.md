@@ -6,7 +6,7 @@ The editor works without any language. The optional [JSON adapter](../src/Editor
 
 ## Use JSON in a host
 
-Pack the solution as described in [stage 2](stage-2.md). In a .NET 10 Avalonia application reference both local packages:
+In a .NET 10 Avalonia application reference both [NuGet packages](package.md):
 
 ```xml
 <PackageReference Include="Shin.EditorKit.Avalonia" Version="[1.0.0-rc.5]" />

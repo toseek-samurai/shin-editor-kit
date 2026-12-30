@@ -11,7 +11,7 @@ Two optional host adapters reuse the [language SDK](stage-3.md). The editor stil
 
 ## Embed a host
 
-Use the [local feed](stage-2.md#install-locally). Install only the adapters you need. These optional packages do not reference each other or Avalonia.
+Install only the [NuGet packages](package.md#package-map) you need. These optional adapters do not reference each other or Avalonia.
 
 ```xml
 <PackageReference Include="Shin.EditorKit.Markdown" Version="[1.0.0-rc.5]" />

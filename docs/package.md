@@ -2,41 +2,18 @@
 
 [All guides](README.md) · [Embedding](embedding.md) · [Playground tour](playground.md)
 
-**1.0.0-rc.5** is a local release candidate for .NET 10. Use a local feed for this checkout.
-No nuget.org publisher account is needed to try it. To see the controls before integrating,
-[run the Playground](playground.md#run-the-playground).
+[Shin EditorKit 1.0.0-rc.5](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.5) is a
+prerelease for .NET 10. Install it from nuget.org or enable **Include prerelease**
+in your IDE. No source checkout is needed to use the packages. To see the
+controls before integrating, [run the Playground](playground.md#run-the-playground).
 
 ## Try Core in a console
 
-Run the first command from the repository root. Create the consumer **outside** the checkout
-so it does not inherit the repository's build settings. This example uses a sibling directory.
+With the .NET 10 SDK, start in a directory outside this repository:
 
 ```sh
-dotnet pack EditorKit.slnx -c Release
-dotnet new console -o ../ShinDemo --framework net10.0 --no-restore
-```
-
-Add a file named `NuGet.Config` to the consumer directory. Replace the example
-path with the absolute path to the new feed. Sources are local to this project.
-The specific mapping keeps unpublished package IDs on the local feed.
-
-```xml
-<configuration>
-  <packageSources>
-    <clear />
-    <add key="local" value="/absolute/path/to/shin-editor-kit/artifacts/packages" />
-    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-  </packageSources>
-  <packageSourceMapping>
-    <packageSource key="local"><package pattern="Shin.EditorKit.*" /></packageSource>
-    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
-  </packageSourceMapping>
-</configuration>
-```
-
-From the consumer directory:
-
-```sh
+dotnet new console -o ShinDemo --framework net10.0 --no-restore
+cd ShinDemo
 dotnet package add Shin.EditorKit.Core --version "[1.0.0-rc.5]"
 ```
 
@@ -60,13 +37,11 @@ name -> title
 name
 ```
 
-For local rebuilds of the same version, restore to a fresh packages directory.
-Ordinary packs are for development. Use the [verified candidate procedure](packaging.md)
-to check release artifacts.
+To test a source change instead, use a separate [local development feed](stage-2.md#install-locally).
 
 ## Add a desktop view
 
-In an existing **Avalonia 12.1.4** desktop app, use the same local feed and reference
+In an existing **Avalonia 12.1.4** desktop app, reference
 the control and any desired providers. Core is transitive. For a JSON editor:
 
 ```xml
@@ -107,7 +82,7 @@ with F8, then undo. For plain text omit the JSON package, import and language as
 See [data binding and lifecycle](embedding.md#first-view) for selection after attachment,
 multiple views, cancellation and saving.
 
-For **WPF** build [the Windows solution](stage-6.md#embed-in-wpf) and bind
+For **WPF** reference [the Windows control](stage-6.md#embed-in-wpf) and bind
 `LanguageServices` rather than `Language`. Windows Forms can [host either adapter](stage-6.md#embed-in-winforms).
 
 ## Package map
@@ -127,8 +102,9 @@ Choose one control and add providers as needed. Each link opens the README inclu
 | [Shin.EditorKit.Lsp](../src/EditorKit.Lsp/README.md) | Sessions with a trusted local server |
 | [Shin.EditorKit.TypeScript.Runtime](../eng/TypeScriptRuntime/README.md) | Optional app-local checker assets for explicit JavaScript inference |
 
-The [runtime](packaging.md#optional-typescript-runtime) is built separately with
-`--with-typescript`. The controls and language providers do not install it.
+Install [the optional runtime](https://www.nuget.org/packages/Shin.EditorKit.TypeScript.Runtime/1.0.0-rc.5)
+alongside JavaScript only for [explicit TypeScript inference](embedding.md#optional-typescript-inference).
+The controls and language providers do not install it.
 
 ## Upgrading from RC.4
 

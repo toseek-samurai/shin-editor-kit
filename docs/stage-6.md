@@ -9,13 +9,8 @@ on the Windows control and samples. Use an interactive Windows desktop to run th
 
 ## Embed in WPF
 
-Build the local packages first. From the repository root:
-
-```sh
-dotnet pack EditorKit.Windows.slnx -c Release
-```
-
-Use the [local feed](stage-2.md#install-locally) in a separate application. A minimal project:
+Reference [Shin.EditorKit.Wpf](https://www.nuget.org/packages/Shin.EditorKit.Wpf/1.0.0-rc.5)
+in a .NET 10 Windows application. A minimal project with JSON support:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">

@@ -1,20 +1,42 @@
 # The embeddable control
 
-## Install locally
+## Install from NuGet
 
-Use the .NET 10 SDK. In this repository, run:
-
-```sh
-dotnet pack EditorKit.slnx -c Release
-```
-
-Add the absolute path of `artifacts/packages` as a **local** NuGet source in a separate application. See the [project-local configuration](package.md#try-core-in-a-console). For an Avalonia 12.1.4 desktop consumer, add this reference to its project:
+Start with the [quickstart](package.md) or add this reference to a .NET 10
+Avalonia 12.1.4 desktop project. Shin.EditorKit.Core is transitive.
 
 ```xml
 <PackageReference Include="Shin.EditorKit.Avalonia" Version="[1.0.0-rc.5]" />
 ```
 
-Restore using a fresh packages directory when re-testing the same local version. Shin.EditorKit.Core is transitive. Do not add project references or copy DLLs into the consumer. No global NuGet configuration changes are required. The package readme contains a minimal example. These are development packages, not a public release.
+## Install locally
+
+Only use this route for development builds. From the checkout root, run:
+
+```sh
+dotnet pack EditorKit.slnx -c Release
+```
+
+Add a file named `NuGet.Config` to the consumer directory. Replace the example
+path with the absolute path to the local build. Sources are local to this project.
+The specific mapping keeps these development builds on the local feed.
+
+```xml
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="local" value="/absolute/path/to/shin-editor-kit/artifacts/packages" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="local"><package pattern="Shin.EditorKit.*" /></packageSource>
+    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+  </packageSourceMapping>
+</configuration>
+```
+
+Use a fresh packages directory to avoid reusing a public build with the same version.
+Do not add project references or copy DLLs into the consumer.
 
 For an automated install from an isolated feed, use the [package checks](packaging.md).
 

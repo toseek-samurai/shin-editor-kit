@@ -1,6 +1,10 @@
 # Shin EditorKit package verification and release checklist
 
-Shin EditorKit **1.0.0-rc.5** is a release candidate. Results for the
+Shin EditorKit **1.0.0-rc.5** is a [published prerelease](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.5).
+The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/52811031860)
+and [publication](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/52813617905)
+used the same candidate from revision `22cd59b`. [Install from NuGet](package.md) to use it.
+Results for the
 [previous beta builds](beta.md) are not RC results. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
 a release, reserves an ID, requests publishing access or uploads to NuGet.

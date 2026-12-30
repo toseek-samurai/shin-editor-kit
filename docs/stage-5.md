@@ -1,6 +1,6 @@
 # Local language services
 
-[Install from the local feed](stage-2.md#install-locally). Reference only the adapters the application uses.
+[Install from NuGet](package.md#package-map). Reference only the adapters the application uses.
 Neither Shin.EditorKit.Core nor Shin.EditorKit.Avalonia depends on a compiler or a SQL parser.
 
 ```xml
