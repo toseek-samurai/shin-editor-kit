@@ -2,7 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
-using Avalonia.Markup.Xaml;
+using Avalonia.Controls.Templates;
 using Avalonia.Media;
 using EditorKit.Core;
 
@@ -26,7 +26,11 @@ public sealed partial class MessageComposer : TextBox
     /// <summary>Create a composer with native text input, clipboard and IME handling.</summary>
     public MessageComposer()
     {
-        AvaloniaXamlLoader.Load(this);
+        AcceptsReturn = true;
+        TextWrapping = TextWrapping.Wrap;
+        IsUndoEnabled = false;
+        ClearSelectionOnLostFocus = false;
+        Template = new FuncControlTemplate<MessageComposer>(BuildInput);
         NewLine = "\n";
         SelectionBrush = new SolidColorBrush(Color.Parse("#695B99C8")).ToImmutable();
     }

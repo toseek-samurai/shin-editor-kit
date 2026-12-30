@@ -59,7 +59,7 @@ public sealed partial class MainWindow
             box.LoadMessage(MessageMarkdown.Parse("**Ready for review**  /  _Today_\n> Check the release notes before sending.\n`v2.0`   [Open changes](https://example.org/)"));
             Check(!box.UndoMessage() && !box.RedoMessage(), "Loading clears message history");
             await Task.Delay(100);
-            var presenter = box.GetVisualDescendants().OfType<MessagePresenter>().Single();
+            var presenter = box.GetVisualDescendants().OfType<global::Avalonia.Controls.Presenters.TextPresenter>().Single();
             Check(presenter.TextLayout.TextLines.Count >= 3, "Multiline message layout");
             using var image = new RenderTargetBitmap(PixelSize.FromSize(box.Bounds.Size, 1));
             image.Render(box);

@@ -8,7 +8,7 @@ using EditorKit.Core;
 namespace EditorKit.Avalonia;
 
 /// <summary>Uses the same styled layout for text drawing, hit testing, caret movement and selection.</summary>
-public sealed class MessagePresenter : TextPresenter
+internal sealed class MessagePresenter : TextPresenter
 {
     private double width;
     internal void Refresh() => InvalidateTextLayout();
