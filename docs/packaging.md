@@ -1,6 +1,6 @@
 # Shin EditorKit package verification and release checklist
 
-Shin EditorKit **1.0.0-rc.5** is a local release candidate. Results for the
+Shin EditorKit **1.0.0-rc.5** is a release candidate. Results for the
 [previous beta builds](beta.md) are not RC results. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
 a release, reserves an ID, requests publishing access or uploads to NuGet.
@@ -188,13 +188,34 @@ The ordinary sample hosts must not pick up the runtime.
    Inspect the corresponding artifact on that checkout, including the packaged
    README and embedded sources. Never use PR artifacts, mixed directories or a rebuild
    with the same version. If the artifact expired, repeat the entire verification.
-4. Only after explicit approval, design a separate protected release workflow with
-   [NuGet Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing).
-   Scope it to the intended repository, workflow and environment. Keep release
-   credentials and write permissions out of build and PR jobs.
-5. For that future release, make Core available before the adapters. Verify every
-   version, symbol and a fresh install from the public feed. Stop and reconcile any
-   partial publication; never silently skip duplicates.
+4. For an explicitly approved prerelease, use the [manual workflow](#manual-prerelease)
+   below. Keep credentials and publication permissions out of build and PR jobs.
+5. Verify every version, symbol and a fresh install from the public feed. Stop and
+   reconcile any partial publication; never silently skip duplicates.
+
+## Manual prerelease
+
+The [release workflow](../.github/workflows/publish.yml) accepts only `X.Y.Z-rc.N`.
+It never runs on push. The GitHub environment `nuget` must restrict deployments
+to the `main` branch, require the owner's review and set `NUGET_USER` to the NuGet
+profile name. Limit [Trusted Publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
+to this repository, `publish.yml`, that environment and `Shin.EditorKit.*`.
+
+1. Choose **Publish Shin EditorKit prerelease** on `main`, the successful
+   **push** CI run ID and the exact version. Leave **publish** unchecked for a dry run.
+2. Review the source commit, artifact ID, nine library/symbol pairs and optional
+   runtime in the summary. The inspector checks out the producer revision, not
+   the release workflow revision. It does not rebuild packages. An HTTP 404 is
+   only a preflight check, not a reservation of an ID.
+3. For the real release, submit the same inputs with **publish** checked. Inspect
+   the summary again before approving the `nuget` deployment. The approved job
+   retrieves the same immutable artifact and checks its manifest again. Only that
+   job can request a short-lived publishing credential. It has no source checkout.
+4. Core is submitted first. The job waits for its public manifest before pushing
+   the remaining packages and their symbols. Never rerun after a partial upload
+   without first reconciling the public package and symbol state.
+
+## Licenses
 
 The [Apache-2.0 license](../LICENSE) covers Shin EditorKit. The package references use
 the upstream licenses of Avalonia, Roslyn and StreamJsonRpc (MIT), Markdig
