@@ -111,15 +111,20 @@ checks ranges directly and also reads the sample through a Windows AutomationEle
 client on an MTA thread. It inspects only the sample window. Neither test is a
 screen-reader or hardware certification.
 
-Before a release, record the OS, input method, display scales and actual result:
+For Stable, record the OS, control, build, display scales and result for each manual check:
 
-1. Use a Japanese or Chinese IME in both controls. Convert a candidate at the right
-   viewport edge, cancel and retry. Verify one Undo, including with multiple carets.
-   Repeat with a dead key, AltGr and a switch to a pinned pane during composition.
+1. Exercise keyboard editing, dead keys and AltGr where available. Check Undo,
+   including with multiple carets and a pinned pane.
 2. With Narrator on WPF and VoiceOver on Avalonia, check the accessible name, focus,
    selected text, read-only state and diagnostics. Record unsupported actions separately.
 3. Move a wrapped document between physical displays at different scales. Check the
-   candidate position, pointer selection and caret alignment. Repeat with OS high contrast.
+   pointer selection and caret alignment. Repeat with OS high contrast.
+
+**Low priority, not a Stable prerequisite:** physical Japanese or Chinese IME qualification
+in both controls. Convert a candidate at the right viewport edge, cancel and retry.
+Check placement across displays, undo and a switch to a pinned pane during composition.
+Keep the automated composition tests mandatory. Deferring this manual matrix does not
+waive known text corruption or undo regressions.
 
 ## Embed in WinForms
 

@@ -120,6 +120,6 @@ For very large files disable soft wrap and expensive language work. See the
 
 These contracts are in release candidate testing. Verify a clean revision and the same archives on all target OSes
 using the [packaging checks](packaging.md). Run the [physical input matrix](stage-6.md#input-and-accessibility)
-including real IMEs, screen readers and display changes. Confirm render latency on target hardware,
+for keyboard editing, screen readers and display changes. Confirm render latency on target hardware,
 inspect retained memory and language-server shutdown, and qualify an independent embedding host.
 Local probes do not confer public release status.

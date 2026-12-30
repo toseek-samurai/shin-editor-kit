@@ -187,7 +187,10 @@ not exercise physical display changes or certify screen readers.
   changes, read-only comparison and disposal on session lock. Synthetic integration
   tests are distinct from a live service check.
 
-## Gates still open
+## Gates at the end of beta
+
+These were the outstanding checks at that milestone. For current priorities see
+the [release checklist](packaging.md#before-a-future-publication).
 
 Before wider distribution, run the [manual matrix](stage-6.md#input-and-accessibility)
 with East Asian IMEs, physical Windows scaling, Narrator and high contrast; test sustained

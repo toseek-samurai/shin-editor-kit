@@ -132,6 +132,12 @@ sealed class PricePolicy : ISqlValidator
 
 ### Validation boundary
 
+- **RC.5 known issue:** PostgreSQL JSON text extraction can lose the first
+  character after `->>` in the local lexer. For example, `SELECT doc->>'key' FROM sample`
+  can report `sql.literal` and suppress later completion; `doc->>0` can lose the
+  numeric token. A space after the operator avoids the problem in these examples.
+  The editor does not change the source. Do not use the local diagnostic as a
+  database validation result.
 - For simple statements a tolerant token pass supports an outer SELECT, FROM/JOIN aliases, qualified columns, relation
   names and named parameters. Identifiers fold to lowercase when unquoted in PostgreSQL. ClickHouse
   uses case-sensitive catalog names. Completion never guesses between duplicate aliases or schemas.

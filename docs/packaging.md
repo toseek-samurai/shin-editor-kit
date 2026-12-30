@@ -133,8 +133,8 @@ The matrix does not stop other OS jobs after the first failure. On failure,
 available synthetic window renders under `artifacts/smoke/` are kept for three days.
 The Linux display command is `xvfb-run -a -s "-screen 0 1600x1000x24" dotnet run --project eng/Packages -c Release --no-build -- verify --with-typescript`
 after the Release build and dependency installation shown in the workflow.
-Hardware IMEs, screen readers and moving windows between physical displays still
-need [manual qualification](stage-6.md#input-and-accessibility).
+See the [manual qualification matrix](stage-6.md#input-and-accessibility)
+for screen readers, physical displays and follow-up input checks.
 
 ### Package contract
 
@@ -184,10 +184,11 @@ The ordinary sample hosts must not pick up the runtime.
    account. A missing version list is not a reservation. Review the version, release
    notes, public surface, dependency licenses and any changes to bundled assets.
 2. Run the [API comparison](#api-baseline), review behavioral compatibility and
-   exercise a real embedding application with the candidate packages. Complete the
-   [manual matrix](stage-6.md#input-and-accessibility), including East Asian IMEs,
-   Narrator, high contrast and physical display changes. Record OS, scales,
-   input methods, application revision and results without customer data.
+   exercise a real embedding application with the candidate packages. Before Stable,
+   complete the [manual matrix](stage-6.md#input-and-accessibility) for keyboard input,
+   screen readers, high contrast and physical display changes. Record OS, scales,
+   application revision and results without customer data. Physical IME coverage is
+   a low-priority follow-up, not a release gate.
 3. Require a reviewed, clean main revision and successful jobs for that exact SHA.
    Inspect the corresponding artifact on that checkout, including the packaged
    README and embedded sources. Never use PR artifacts, mixed directories or a rebuild
@@ -196,6 +197,22 @@ The ordinary sample hosts must not pick up the runtime.
    below. Keep credentials and publication permissions out of build and PR jobs.
 5. Verify every version, symbol and a fresh install from the public feed. Stop and
    reconcile any partial publication; never silently skip duplicates.
+
+## Stable readiness
+
+- Resolve the [PostgreSQL JSON operator issue](stage-5.md#validation-boundary).
+  Compare tight and spaced text keys, numeric operands, casts, newlines and
+  later parameter completion. Check spans against the original snapshot and
+  keep the unfinished-literal tests. Exercise the lexer in bounded processes.
+- Compare the next candidate to the first public package set, RC.5. The RC.4
+  baseline in CI predates the `Shin.` package prefix. Update the producer,
+  archive checks and MSBuild baseline paths together; keep the DLL names intact.
+- Recheck the final candidate in a clean consumer, complete the required
+  [accessibility and display checks](stage-6.md#input-and-accessibility) and
+  run the same release artifacts on all supported platforms.
+- The current workflow cannot publish a stable version. Review a separate,
+  explicit Stable release path with the same artifact and approval requirements.
+  A green prerelease is not authorization to publish Stable.
 
 ## Manual prerelease
 

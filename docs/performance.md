@@ -137,6 +137,18 @@ Occupied heap after collection: 22.5 MiB warm, 23.0 MiB maximum sampled, 23.0 Mi
 RSS: 243.3 MiB warm, 271.4 MiB maximum sampled, 185.6 MiB final. This was an editor
 workload, not a long run of an embedding application or an external language server.
 
+### Published RC.5
+
+On macOS arm64, a Release build of the Playground at `22cd59b` referenced the
+published `Shin.EditorKit.*` libraries at `1.0.0-rc.5` instead of library projects.
+Orbit stayed a host sample. With `--soak-seconds 180`, it completed 317 cycles and
+4,121 edits in 180.1 s. Routed input p95 was 0.208 ms, with at most 63 retained
+row layouts across both views. All 100 replaced documents were collectible at
+the first minute and remained so. Occupied managed memory after collection was
+22.6 MiB at warm-up, both samples and the end. RSS went from 253.6 to 238.5 MiB.
+This short synthetic run does not measure presentation latency or establish the
+memory behavior of a long-running host.
+
 ## Large files
 
 ```sh
