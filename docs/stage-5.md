@@ -4,8 +4,8 @@
 Neither Shin.EditorKit.Core nor Shin.EditorKit.Avalonia depends on a compiler or a SQL parser.
 
 ```xml
-<PackageReference Include="Shin.EditorKit.CSharp" Version="[1.0.0-rc.5]" />
-<PackageReference Include="Shin.EditorKit.Sql" Version="[1.0.0-rc.5]" />
+<PackageReference Include="Shin.EditorKit.CSharp" Version="[1.0.0-rc.6]" />
+<PackageReference Include="Shin.EditorKit.Sql" Version="[1.0.0-rc.6]" />
 ```
 
 ## C# with Roslyn

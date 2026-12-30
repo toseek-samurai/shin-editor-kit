@@ -28,7 +28,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void SendInput(CodeEditor view, RoutedEventArgs args)
+    private static void SendInput(InputElement view, RoutedEventArgs args)
     {
         scriptedInput = args;
         try { view.RaiseEvent(args); }
@@ -200,6 +200,7 @@ public sealed partial class MainWindow
             ViewA.FontFamily = family;
             ViewA.Select(default, default);
             Save("single");
+            await CheckComposerAsync(path);
             Console.WriteLine("EditorKit native smoke passed.");
             return 0;
         }

@@ -2,7 +2,7 @@
 
 [All guides](README.md) · [Embedding](embedding.md) · [Playground tour](playground.md)
 
-[Shin EditorKit 1.0.0-rc.5](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.5) is a
+[Shin EditorKit 1.0.0-rc.6](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.6) is a
 prerelease for .NET 10. Install it from nuget.org or enable **Include prerelease**
 in your IDE. No source checkout is needed to use the packages. To see the
 controls before integrating, [run the Playground](playground.md#run-the-playground).
@@ -14,7 +14,7 @@ With the .NET 10 SDK, start in a directory outside this repository:
 ```sh
 dotnet new console -o ShinDemo --framework net10.0 --no-restore
 cd ShinDemo
-dotnet package add Shin.EditorKit.Core --version "[1.0.0-rc.5]"
+dotnet package add Shin.EditorKit.Core --version "[1.0.0-rc.6]"
 ```
 
 Replace the contents of `Program.cs` with this example and run `dotnet run`:
@@ -46,8 +46,8 @@ the control and any desired providers. Core is transitive. For a JSON editor:
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="Shin.EditorKit.Avalonia" Version="[1.0.0-rc.5]" />
-  <PackageReference Include="Shin.EditorKit.Json" Version="[1.0.0-rc.5]" />
+  <PackageReference Include="Shin.EditorKit.Avalonia" Version="[1.0.0-rc.6]" />
+  <PackageReference Include="Shin.EditorKit.Json" Version="[1.0.0-rc.6]" />
 </ItemGroup>
 ```
 
@@ -102,7 +102,7 @@ Choose one control and add providers as needed. Each link opens the README inclu
 | [Shin.EditorKit.Lsp](../src/EditorKit.Lsp/README.md) | Sessions with a trusted local server |
 | [Shin.EditorKit.TypeScript.Runtime](../eng/TypeScriptRuntime/README.md) | Optional app-local checker assets for explicit JavaScript inference |
 
-Install [the optional runtime](https://www.nuget.org/packages/Shin.EditorKit.TypeScript.Runtime/1.0.0-rc.5)
+Install [the optional runtime](https://www.nuget.org/packages/Shin.EditorKit.TypeScript.Runtime/1.0.0-rc.6)
 alongside JavaScript only for [explicit TypeScript inference](embedding.md#optional-typescript-inference).
 The controls and language providers do not install it.
 

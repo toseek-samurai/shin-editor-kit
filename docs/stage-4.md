@@ -14,9 +14,9 @@ Two optional host adapters reuse the [language SDK](stage-3.md). The editor stil
 Install only the [NuGet packages](package.md#package-map) you need. These optional adapters do not reference each other or Avalonia.
 
 ```xml
-<PackageReference Include="Shin.EditorKit.Markdown" Version="[1.0.0-rc.5]" />
-<PackageReference Include="Shin.EditorKit.JavaScript" Version="[1.0.0-rc.5]" />
-<PackageReference Include="Shin.EditorKit.Json" Version="[1.0.0-rc.5]" />
+<PackageReference Include="Shin.EditorKit.Markdown" Version="[1.0.0-rc.6]" />
+<PackageReference Include="Shin.EditorKit.JavaScript" Version="[1.0.0-rc.6]" />
+<PackageReference Include="Shin.EditorKit.Json" Version="[1.0.0-rc.6]" />
 ```
 
 ```csharp

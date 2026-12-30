@@ -48,7 +48,7 @@ A server-specific smoke only proves the features requested in that scenario.
 
 ## Minimal nonvisual host
 
-Reference [Shin.EditorKit.Lsp 1.0.0-rc.5](https://www.nuget.org/packages/Shin.EditorKit.Lsp/1.0.0-rc.5) from NuGet.
+Reference [Shin.EditorKit.Lsp 1.0.0-rc.6](https://www.nuget.org/packages/Shin.EditorKit.Lsp/1.0.0-rc.6) from NuGet.
 Here the host passes a trusted absolute executable path and an absolute workspace directory.
 The document is virtual: no source file needs to be written. The sample uses clangd flags;
 other servers need their own arguments.

@@ -4,6 +4,10 @@ Add a native code editor to an Avalonia 12 desktop app on macOS, Windows or Linu
 
 ## Get started
 
+For short rich messages see [MessageComposer](https://github.com/toseek-samurai/shin-editor-kit/blob/main/docs/composer.md).
+It uses a proportional text layout with native input and a formatting-aware undo history.
+Use `CodeEditor` for source files.
+
 Reference `Shin.EditorKit.Avalonia` in a .NET 10 project. Run this on the UI thread of an initialized Avalonia 12 application.
 
 ```csharp

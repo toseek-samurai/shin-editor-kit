@@ -231,8 +231,8 @@ return-type check, add the [optional runtime](packaging.md#optional-typescript-r
 alongside the JavaScript library. Pin both to the same candidate:
 
 ```xml
-<PackageReference Include="Shin.EditorKit.JavaScript" Version="[1.0.0-rc.5]" />
-<PackageReference Include="Shin.EditorKit.TypeScript.Runtime" Version="[1.0.0-rc.5]" />
+<PackageReference Include="Shin.EditorKit.JavaScript" Version="[1.0.0-rc.6]" />
+<PackageReference Include="Shin.EditorKit.TypeScript.Runtime" Version="[1.0.0-rc.6]" />
 ```
 
 Create the provider once on a background thread. The factory verifies the

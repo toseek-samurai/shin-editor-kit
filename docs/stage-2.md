@@ -6,7 +6,7 @@ Start with the [quickstart](package.md) or add this reference to a .NET 10
 Avalonia 12.1.4 desktop project. Shin.EditorKit.Core is transitive.
 
 ```xml
-<PackageReference Include="Shin.EditorKit.Avalonia" Version="[1.0.0-rc.5]" />
+<PackageReference Include="Shin.EditorKit.Avalonia" Version="[1.0.0-rc.6]" />
 ```
 
 ## Install locally

@@ -1,10 +1,9 @@
 # Shin EditorKit package verification and release checklist
 
-Shin EditorKit **1.0.0-rc.5** is a [published prerelease](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.5).
-The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/52811031860)
-and [publication](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/52813617905)
-used the same candidate from revision `22cd59b`. [Install from NuGet](package.md) to use it.
-RC.6 is the next candidate, not a published version.
+Shin EditorKit **1.0.0-rc.6** is a [published prerelease](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.6).
+The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/52838487798)
+built the RC.6 candidate from revision `ac6dcaa`. [Install from NuGet](package.md) to use it.
+RC.7 includes [rich message input](composer.md) and is not published yet.
 Results for the
 [previous beta builds](beta.md) are not RC results. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
@@ -41,11 +40,11 @@ field still names HEAD. Never release such a build.
 ## API baseline
 
 Compare **all nine libraries**, including WPF, against the actual signed
-RC.5 archives published on nuget.org. Run from a clean candidate checkout:
+RC.6 archives published on nuget.org. Run from a clean candidate checkout:
 
 ```sh
-dotnet run --project eng/Packages -c Release -- pack artifacts/rc.6 --baseline artifacts/api-baseline --with-typescript
-dotnet run --project eng/Packages -c Release -- verify artifacts/rc.6 --with-typescript
+dotnet run --project eng/Packages -c Release -- pack artifacts/rc.7 --baseline artifacts/api-baseline --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/rc.7 --with-typescript
 ```
 
 `--baseline` names a cache separate from candidate output. The producer downloads

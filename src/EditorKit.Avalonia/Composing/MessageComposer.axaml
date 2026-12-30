@@ -1,0 +1,32 @@
+<TextBox xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+         xmlns:local="using:EditorKit.Avalonia" x:Class="EditorKit.Avalonia.MessageComposer"
+         AcceptsReturn="True" TextWrapping="Wrap" IsUndoEnabled="False" ClearSelectionOnLostFocus="False">
+  <TextBox.Template>
+    <ControlTemplate>
+      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+              Padding="{TemplateBinding Padding}" ClipToBounds="True">
+        <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <Panel>
+            <TextBlock Text="{TemplateBinding PlaceholderText}" IsHitTestVisible="False" Opacity="0.65"
+                       Foreground="{TemplateBinding Foreground}" TextTrimming="CharacterEllipsis">
+              <TextBlock.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding ElementName="PART_TextPresenter" Path="Text" Converter="{x:Static StringConverters.IsNullOrEmpty}"/>
+                  <Binding ElementName="PART_TextPresenter" Path="PreeditText" Converter="{x:Static StringConverters.IsNullOrEmpty}"/>
+                </MultiBinding>
+              </TextBlock.IsVisible>
+            </TextBlock>
+            <local:MessagePresenter Name="PART_TextPresenter" Text="{TemplateBinding Text, Mode=TwoWay}"
+                   CaretIndex="{TemplateBinding CaretIndex}" CaretBrush="{TemplateBinding CaretBrush}"
+                   SelectionStart="{TemplateBinding SelectionStart}" SelectionEnd="{TemplateBinding SelectionEnd}"
+                   SelectionBrush="{TemplateBinding SelectionBrush}" SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                   TextWrapping="{TemplateBinding TextWrapping}" LineHeight="{TemplateBinding LineHeight}"
+                   TextAlignment="{TemplateBinding TextAlignment}" LetterSpacing="{TemplateBinding LetterSpacing}"
+                   CaretBlinkInterval="{TemplateBinding CaretBlinkInterval}" VerticalAlignment="Top"/>
+          </Panel>
+        </ScrollViewer>
+      </Border>
+    </ControlTemplate>
+  </TextBox.Template>
+</TextBox>
