@@ -224,8 +224,23 @@ to this repository, `publish.yml`, that environment and `Shin.EditorKit.*`.
    retrieves the same immutable artifact and checks its manifest again. Only that
    job can request a short-lived publishing credential. It has no source checkout.
 4. Core is submitted first. The job waits for its public manifest before pushing
-   the remaining packages and their symbols. Never rerun after a partial upload
+   the remaining packages and their symbols (up to 20 minutes for indexing).
+   Never rerun after a partial upload
    without first reconciling the public package and symbol state.
+
+### Resume after Core
+
+If only Core and its symbol package were accepted, wait until both are available.
+Do not retry the failed job. Dispatch `publish.yml` on main with the **original**
+green push CI run ID and version, `resume_after_core` enabled and `publish` off.
+The read-only inspector requires a public Core manifest, identical package entries
+apart from NuGet's added signature, a byte-identical symbol archive, and HTTP 404
+for every other package manifest. The verifier comes from the workflow commit;
+the candidate is never rebuilt. Any other partial state requires separate review.
+
+Confirm the same artifact ID and manifest, then dispatch with both options on.
+The owner must approve the new deployment. Only the eight adapters with symbols
+and the asset-only runtime are pushed. Never use a blanket duplicate skip.
 
 ## Licenses
 

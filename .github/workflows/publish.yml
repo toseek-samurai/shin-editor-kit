@@ -1,5 +1,5 @@
 name: Publish Shin EditorKit prerelease
-run-name: ${{ inputs.publish && 'Publish' || 'Inspect' }} ${{ inputs.version }} from CI ${{ inputs.ci_run }}
+run-name: ${{ inputs.publish && 'Publish' || 'Inspect' }} ${{ inputs.version }} from CI ${{ inputs.ci_run }}${{ inputs.resume_after_core && ' (resume after Core)' || '' }}
 
 on:
   workflow_dispatch:
@@ -12,8 +12,12 @@ on:
         description: Exact prerelease version (X.Y.Z-rc.N)
         type: string
         required: true
+      resume_after_core:
+        description: Resume only if Core and its symbols were already published from this artifact
+        type: boolean
+        default: false
       publish:
-        description: Request owner approval to publish all ten packages to nuget.org
+        description: Request owner approval to publish to nuget.org
         type: boolean
         default: false
 
@@ -28,6 +32,7 @@ env:
   DOTNET_NOLOGO: '1'
   VERSION: ${{ inputs.version }}
   CI_RUN: ${{ inputs.ci_run }}
+  RESUME_AFTER_CORE: ${{ toJSON(inputs.resume_after_core) }}
 
 jobs:
   inspect:
@@ -40,6 +45,7 @@ jobs:
     outputs:
       artifact: ${{ steps.source.outputs.artifact }}
       manifest: ${{ steps.inspect.outputs.manifest }}
+      core_verified: ${{ steps.core.outputs.verified }}
     steps:
       - name: Require the complete green main matrix and its unique live artifact
         id: source
@@ -107,16 +113,45 @@ jobs:
             id=${package%."$VERSION".nupkg}
             status=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' \
               "https://api.nuget.org/v3-flatcontainer/${id,,}/$VERSION/${id,,}.nuspec")
-            if [[ "$status" != 404 ]]; then
+            if [[ "$RESUME_AFTER_CORE" == true && "$id" == Shin.EditorKit.Core ]]; then
+              [[ "$status" == 200 ]] || { echo "Core is not indexed (HTTP $status)."; exit 1; }
+            elif [[ "$status" != 404 ]]; then
               echo "Expected an unpublished version of $id, got HTTP $status. Stop and reconcile."
               exit 1
             fi
           done
+      # The producer revision can predate this recovery check. Pin the verifier
+      # to the workflow revision without replacing the producer or its artifact.
+      - name: Check out the resume verifier
+        if: inputs.resume_after_core
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: release-tools
+          sparse-checkout: eng/VerifyPublishedCore.cs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Match the public Core package and symbols against CI
+        if: inputs.resume_after_core
+        id: core
+        shell: bash
+        run: |
+          set -euo pipefail
+          stem="Shin.EditorKit.Core.$VERSION"
+          public=$(mktemp -d)
+          fetch=(curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 8388608)
+          "${fetch[@]}" -o "$public/$stem.nupkg" \
+            "https://api.nuget.org/v3-flatcontainer/shin.editorkit.core/$VERSION/${stem,,}.nupkg"
+          "${fetch[@]}" -o "$public/$stem.snupkg" \
+            "https://www.nuget.org/api/v2/symbolpackage/Shin.EditorKit.Core/$VERSION"
+          dotnet run --file release-tools/eng/VerifyPublishedCore.cs -- candidate "$public" "$VERSION"
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+          echo "Core package and symbols match CI. Resume: 9 packages and 8 symbol archives remaining." >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     if: inputs.publish && github.ref == 'refs/heads/main'
     needs: inspect
-    name: Publish ${{ inputs.version }} to nuget.org
+    name: Publish ${{ inputs.version }} to nuget.org${{ inputs.resume_after_core && ' (excluding verified Core)' || '' }}
     environment: nuget
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -140,8 +175,13 @@ jobs:
         shell: bash
         env:
           MANIFEST: ${{ needs.inspect.outputs.manifest }}
+          CORE_VERIFIED: ${{ needs.inspect.outputs.core_verified }}
         run: |
           set -euo pipefail
+          case "$RESUME_AFTER_CORE:$CORE_VERIFIED" in
+            true:true|false:) ;;
+            *) echo "Release mode does not match the Core verification result."; exit 1 ;;
+          esac
           test "$(sha256sum SHA256SUMS | cut -d' ' -f1)" = "$MANIFEST"
           sha256sum --check --strict SHA256SUMS
       - name: Sign in using NuGet Trusted Publishing
@@ -149,7 +189,7 @@ jobs:
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
         with:
           user: ${{ vars.NUGET_USER }}
-      - name: Publish Core first, then the adapters and optional runtime
+      - name: Publish remaining packages and symbols
         working-directory: candidate
         shell: bash
         env:
@@ -160,8 +200,12 @@ jobs:
             # dotnet also publishes the adjacent .snupkg when present.
             dotnet nuget push "Shin.EditorKit.$1.$VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
           }
-          push_package Core
-          curl -fsS --retry 40 --retry-delay 15 --retry-all-errors --max-time 15 -o /dev/null \
+          case "$RESUME_AFTER_CORE" in
+            false) push_package Core ;;
+            true) echo "Core and symbols already verified. Publishing the remaining packages." ;;
+            *) exit 1 ;;
+          esac
+          curl -fsS --retry 80 --retry-max-time 1200 --retry-delay 15 --retry-all-errors --max-time 15 -o /dev/null \
             "https://api.nuget.org/v3-flatcontainer/shin.editorkit.core/$VERSION/shin.editorkit.core.nuspec"
           for part in Avalonia Wpf Json Sql JavaScript CSharp Markdown Lsp TypeScript.Runtime; do
             push_package "$part"
