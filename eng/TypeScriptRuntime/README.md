@@ -10,11 +10,16 @@ Reference `Shin.EditorKit.TypeScript.Runtime` and `Shin.EditorKit.JavaScript` in
 using EditorKit.JavaScript;
 
 var checker = await Task.Run(() => TypeScriptRuntime.CreateProvider());
-var context = new JavaScriptContext([new("request.id", "number")]);
+var context = new JavaScriptContext([new("request.id", "number") { Required = true }]);
 var draft = new EditorKit.Core.EditorDocument("return { id: request.id };");
 var proposal = await checker.InferAsync(draft.Snapshot, context, CancellationToken.None);
-Console.WriteLine(proposal is { Incomplete: false });
+if (proposal is { Incomplete: false })
+    Console.WriteLine(proposal.Schema.GetProperty("properties").GetProperty("id").GetProperty("type"));
+else
+    Console.WriteLine("No complete type available.");
 ```
+
+The result is `number`: the host declares `request.id` as required. Mark a member as required only when your application guarantees it.
 
 Keep the entire `EditorKit-TypeScript` directory beside the executable, including licenses and notices.
 
