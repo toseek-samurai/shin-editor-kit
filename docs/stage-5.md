@@ -1,11 +1,11 @@
-# Stage 5: local language services
+# Local language services
 
 [Install from the local feed](stage-2.md#install-locally). Reference only the adapters the application uses.
-Neither EditorKit.Core nor EditorKit.Avalonia depends on a compiler or a SQL parser.
+Neither Shin.EditorKit.Core nor Shin.EditorKit.Avalonia depends on a compiler or a SQL parser.
 
 ```xml
-<PackageReference Include="EditorKit.CSharp" Version="[1.0.0-rc.4]" />
-<PackageReference Include="EditorKit.Sql" Version="[1.0.0-rc.4]" />
+<PackageReference Include="Shin.EditorKit.CSharp" Version="[1.0.0-rc.5]" />
+<PackageReference Include="Shin.EditorKit.Sql" Version="[1.0.0-rc.5]" />
 ```
 
 ## C# with Roslyn
@@ -68,7 +68,7 @@ not from the indexing rule. Type `p.` to see the host's column names, types and 
 
 ![PostgreSQL metadata, host policy and index advice](postgres-catalog.png)
 
-The following is a complete nonvisual example. It needs only EditorKit.Sql and the transitive Core.
+The following is a complete nonvisual example. It needs only Shin.EditorKit.Sql and the transitive Core.
 Use the same language instance in a control or inject it with `JavaScriptLanguage.Create("sql", sql)`.
 
 ```csharp

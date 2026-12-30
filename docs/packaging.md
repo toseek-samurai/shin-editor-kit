@@ -1,6 +1,6 @@
-# Package verification and release checklist
+# Shin EditorKit package verification and release checklist
 
-EditorKit **1.0.0-rc.4** is a local release candidate. Results for the
+Shin EditorKit **1.0.0-rc.5** is a local release candidate. Results for the
 [previous beta builds](beta.md) are not RC results. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
 a release, reserves an ID, requests publishing access or uploads to NuGet.
@@ -36,22 +36,25 @@ field still names HEAD. Never release such a build.
 ## API baseline
 
 For RC qualification compare **all nine libraries**, including WPF, to the
-unpublished RC.3 API. Prepare the reference set once from the frozen
+unpublished RC.4 API. Prepare the reference set once from the frozen
 revision, separate from the candidate. In a local shell without CI variables:
 
 ```sh
-git worktree add --detach artifacts/baseline-source 1df73062f23667db54234c6b21cd3fc7bc3834f657d986e0f1e7753a3f91ad39
+git worktree add --detach artifacts/baseline-source 40dd9714188087f7ed35a8037dff75a3f77dd5021fc23a11d112417d1154bbc5
 cd artifacts/baseline-source
 dotnet run --project eng/Packages -c Release -- pack artifacts/baseline
 cd ../..
-dotnet run --project eng/Packages -c Release -- pack artifacts/rc.4 --baseline artifacts/baseline-source/artifacts/baseline --with-typescript
-dotnet run --project eng/Packages -c Release -- verify artifacts/rc.4 --with-typescript
+dotnet run --project eng/Packages -c Release -- pack artifacts/rc.5 --baseline artifacts/baseline-source/artifacts/baseline --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/rc.5 --with-typescript
 ```
 
 The baseline directory must contain exactly the nine package/symbol pairs and
 their manifest. A matching version alone is insufficient. The tool checks
 the pinned Git revision, contents and checksums before passing local archive
 paths to SDK ApiCompat. No lookup by unpublished package ID is involved.
+RC.4 used the original `EditorKit.*` package IDs. Only that frozen baseline
+uses the old naming and gallery checks. The candidate uses `Shin.EditorKit.*`
+and preserves the original assembly and namespace names. See [upgrading](package.md#upgrading-from-rc4).
 The CI producer checks out the baseline separately and only uploads the RC set.
 The two revision pins in the workflow and packager must be reviewed together.
 
@@ -63,7 +66,7 @@ Packing without `--baseline` is a local packaging check, not RC qualification.
 ## Optional TypeScript runtime
 
 The default set remains nine library/symbol pairs. To also produce the
-asset-only `EditorKit.TypeScript.Runtime` package, use the same flag at
+asset-only `Shin.EditorKit.TypeScript.Runtime` package, use the same flag at
 every step. No Node installation, npm or source checkout of a consuming
 application is needed.
 
@@ -87,7 +90,7 @@ separately. The pack includes Node, typescript.js, ECMAScript declarations,
 selected library types and upstream notices, not npm, npx, the CLI or vendor
 JavaScript implementations. The runtime has no library DLL or symbol package.
 
-The [transitive targets](../eng/TypeScriptRuntime/EditorKit.TypeScript.Runtime.targets)
+The [transitive targets](../eng/TypeScriptRuntime/Shin.EditorKit.TypeScript.Runtime.targets)
 copy common files and one native executable to `EditorKit-TypeScript/` beside
 the final host. The RID is the publish/build target, otherwise the SDK host:
 `osx-arm64`, `linux-x64` (glibc) or `win-x64`. Other targets must omit this
@@ -133,12 +136,19 @@ need [manual qualification](stage-6.md#input-and-accessibility).
 
 The [allowed dependency graph](../eng/Packages/PackageSet.cs) lists nine libraries:
 Core, Json, CSharp, JavaScript, Markdown, Sql, Lsp, Avalonia and Wpf under
-`EditorKit.*`. One version comes from [Directory.Build.props](../Directory.Build.props).
+`Shin.EditorKit.*`. One version comes from [Directory.Build.props](../Directory.Build.props).
 Core has no package dependencies. Only Wpf targets Windows. Neither the benchmark
 editor, sample applications, font nor server binaries belong in these packages.
 
-Each library must have one DLL and XML documentation, a [README](package.md),
+Each library must have one DLL and XML documentation, its [own README](package.md#package-map), a product icon,
 Apache-2.0 metadata, author, tags, project URL, repository and full commit.
+The library and runtime checks compare each packed README with its project source
+and the embedded icon with [the product mark](shin-editorkit.png). The
+[Playground smoke](playground.md#smoke-tests-and-benchmarks) exports the mark at
+128 x 128 alongside its screenshots. Use absolute image URLs from
+[a supported host](https://learn.microsoft.com/en-us/nuget/nuget-org/package-readme-on-nuget-org)
+in package READMEs, and keep the referenced images available after release.
+
 Each companion [symbol package](https://learn.microsoft.com/nuget/create-packages/symbol-packages-snupkg)
 must contain the matching portable PDB. Debug paths must be mapped. For 64-character
 Git revisions the SDK 10 Source Link workaround keeps the full hash and embeds
@@ -186,7 +196,7 @@ The ordinary sample hosts must not pick up the runtime.
    version, symbol and a fresh install from the public feed. Stop and reconcile any
    partial publication; never silently skip duplicates.
 
-The [Apache-2.0 license](../LICENSE) covers EditorKit. The package references use
+The [Apache-2.0 license](../LICENSE) covers Shin EditorKit. The package references use
 the upstream licenses of Avalonia, Roslyn and StreamJsonRpc (MIT), Markdig
 (BSD-2-Clause), Acornima (BSD-3-Clause) and
 [SqlParserCS at its package revision](https://github.com/TylerBrinks/SqlParser-cs/blob/d95fb53f6bbee0a0aa6d8143a8cdd3e51d690fac/LICENSE)

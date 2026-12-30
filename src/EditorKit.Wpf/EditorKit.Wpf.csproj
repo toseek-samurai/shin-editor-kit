@@ -5,7 +5,9 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Native WPF code editor for EditorKit documents and language providers.</Description>
+    <Title>Shin EditorKit: WPF</Title>
+    <Description>Native WPF code editor for Windows with multiple selections, pinned revisions, completion and UI Automation. No Avalonia dependency.</Description>
+    <PackageTags>$(PackageTags);wpf;windows;winforms</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />

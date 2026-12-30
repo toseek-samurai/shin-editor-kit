@@ -1,6 +1,6 @@
 # Local language servers
 
-The optional **EditorKit.Lsp** package uses [StreamJsonRpc](https://github.com/microsoft/vs-streamjsonrpc)
+The optional **Shin.EditorKit.Lsp** package uses [StreamJsonRpc](https://github.com/microsoft/vs-streamjsonrpc)
 for a subset of [LSP 3.17](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/).
 There is no bundled server, automatic discovery, download, project build or default background process.
 
@@ -26,7 +26,7 @@ Only the two [C++ samples](../samples/EditorKit.Playground/Assets/Cpp) are regis
 
 ## Try TypeScript
 
-Point the sample at a trusted local [typescript-language-server](https://github.com/typescript-language-server/typescript-language-server) executable. Supply its TypeScript runtime separately. Neither dependency is included in a package. Use this **instead** of `--clangd`:
+Point the sample at a trusted local [typescript-language-server](https://github.com/typescript-language-server/typescript-language-server) executable. Supply its TypeScript runtime separately. The optional inference runtime is not a TypeScript language server. Use this **instead** of `--clangd`:
 
 ```sh
 dotnet run --project samples/EditorKit.Playground -c Release -- --smoke --typescript /absolute/path/to/typescript-language-server
@@ -48,7 +48,7 @@ A server-specific smoke only proves the features requested in that scenario.
 
 ## Minimal nonvisual host
 
-Reference `EditorKit.Lsp` at `1.0.0-rc.4` from the [local feed](stage-2.md#install-locally).
+Reference `Shin.EditorKit.Lsp` at `1.0.0-rc.5` from the [local feed](stage-2.md#install-locally).
 Here the host passes a trusted absolute executable path and an absolute workspace directory.
 The document is virtual: no source file needs to be written. The sample uses clangd flags;
 other servers need their own arguments.

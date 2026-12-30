@@ -1,4 +1,4 @@
-# Stage 2: the embeddable control
+# The embeddable control
 
 ## Install locally
 
@@ -8,13 +8,13 @@ Use the .NET 10 SDK. In this repository, run:
 dotnet pack EditorKit.slnx -c Release
 ```
 
-Add the absolute path of `artifacts/packages` as a **local** NuGet source alongside the existing Avalonia source in a separate application. For a throwaway Avalonia 12.1.4 desktop consumer, add this reference to its project:
+Add the absolute path of `artifacts/packages` as a **local** NuGet source in a separate application. See the [project-local configuration](package.md#try-core-in-a-console). For an Avalonia 12.1.4 desktop consumer, add this reference to its project:
 
 ```xml
-<PackageReference Include="EditorKit.Avalonia" Version="[1.0.0-rc.4]" />
+<PackageReference Include="Shin.EditorKit.Avalonia" Version="[1.0.0-rc.5]" />
 ```
 
-Restore using a fresh packages directory when re-testing the same local version. EditorKit.Core is transitive. Do not add project references or copy DLLs into the consumer. No global NuGet configuration changes are required. The package readme contains a minimal example. These are development packages, not a public release.
+Restore using a fresh packages directory when re-testing the same local version. Shin.EditorKit.Core is transitive. Do not add project references or copy DLLs into the consumer. No global NuGet configuration changes are required. The package readme contains a minimal example. These are development packages, not a public release.
 
 For an automated install from an isolated feed, use the [package checks](packaging.md).
 

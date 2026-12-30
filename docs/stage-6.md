@@ -1,7 +1,7 @@
-# Stage 6: native Windows hosts
+# Native Windows hosts
 
 The [WPF control](../src/EditorKit.Wpf) targets `net10.0-windows` and references only
-EditorKit.Core and the Windows Desktop framework. The portable solution does not require
+Shin.EditorKit.Core and the Windows Desktop framework. The portable solution does not require
 the Windows targeting pack. Open [EditorKit.Windows.slnx](../EditorKit.Windows.slnx) to work
 on the Windows control and samples. Use an interactive Windows desktop to run them.
 
@@ -25,8 +25,8 @@ Use the [local feed](stage-2.md#install-locally) in a separate application. A mi
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="EditorKit.Wpf" Version="[1.0.0-rc.4]" />
-    <PackageReference Include="EditorKit.Json" Version="[1.0.0-rc.4]" />
+    <PackageReference Include="Shin.EditorKit.Wpf" Version="[1.0.0-rc.5]" />
+    <PackageReference Include="Shin.EditorKit.Json" Version="[1.0.0-rc.5]" />
   </ItemGroup>
 </Project>
 ```
@@ -130,9 +130,9 @@ Before a release, record the OS, input method, display scales and actual result:
 
 The [WinForms example](../samples/EditorKit.WinForms/Program.cs) uses two different hosts to
 exercise one document on one STA thread. An application can choose **one**. There is no third
-editor implementation or EditorKit.WinForms package.
+editor implementation or Shin.EditorKit.WinForms package.
 
-**WPF-only application path.** Enable `UseWindowsForms` and `UseWPF`, reference EditorKit.Wpf,
+**WPF-only application path.** Enable `UseWindowsForms` and `UseWPF`, reference Shin.EditorKit.Wpf,
 then add the control to a form through Microsoft's [ElementHost](https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.integration.elementhost).
 No Avalonia bootstrap is needed for this path.
 
@@ -144,7 +144,7 @@ Controls.Add(new System.Windows.Forms.Integration.ElementHost
 });
 ```
 
-**Avalonia path.** Reference EditorKit.Avalonia, Avalonia.Desktop, Avalonia.Themes.Fluent and
+**Avalonia path.** Reference Shin.EditorKit.Avalonia, Avalonia.Desktop, Avalonia.Themes.Fluent and
 Avalonia.Win32.Interoperability at the matching Avalonia version. Enable `UseWindowsForms`.
 Initialize Avalonia once before starting the WinForms message loop, then use
 [WinFormsAvaloniaControlHost](https://docs.avaloniaui.net/docs/platform-specific-guides/windows).

@@ -9,7 +9,7 @@
       <_EditorKitTools>$(MSBuildThisFileDirectory)../tools</_EditorKitTools>
     </PropertyGroup>
     <Error Condition="'$(_EditorKitRid)' != 'osx-arm64' And '$(_EditorKitRid)' != 'win-x64' And '$(_EditorKitRid)' != 'linux-x64'"
-           Text="EditorKit.TypeScript.Runtime is unavailable for '$(_EditorKitRid)'. Use a supported RID or omit the optional package." />
+           Text="Shin.EditorKit.TypeScript.Runtime is unavailable for '$(_EditorKitRid)'. Use a supported RID or omit the optional package." />
     <ItemGroup>
       <!-- A directory with a dot under Contents/MacOS is treated as a nested bundle by codesign. -->
       <_EditorKitCommon Include="$(_EditorKitTools)/common/**/*" />

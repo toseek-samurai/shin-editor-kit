@@ -2,7 +2,9 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Host-defined JavaScript function bodies, completion and tagged template languages for EditorKit.</Description>
+    <Title>Shin EditorKit: JavaScript</Title>
+    <Description>Edit JavaScript with application-defined globals, signature help and completion. Embed another language inside tagged templates.</Description>
+    <PackageTags>$(PackageTags);javascript;syntax-highlighting;completion</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />

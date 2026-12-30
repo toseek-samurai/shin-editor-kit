@@ -1,4 +1,4 @@
-# Stage 3: language SDK, JSON and Orbit
+# Language SDK, JSON and Orbit
 
 See [embedding and extension recipes](embedding.md) for the provider example, quick fixes and host lifecycle.
 
@@ -9,8 +9,8 @@ The editor works without any language. The optional [JSON adapter](../src/Editor
 Pack the solution as described in [stage 2](stage-2.md). In a .NET 10 Avalonia application reference both local packages:
 
 ```xml
-<PackageReference Include="EditorKit.Avalonia" Version="[1.0.0-rc.4]" />
-<PackageReference Include="EditorKit.Json" Version="[1.0.0-rc.4]" />
+<PackageReference Include="Shin.EditorKit.Avalonia" Version="[1.0.0-rc.5]" />
+<PackageReference Include="Shin.EditorKit.Json" Version="[1.0.0-rc.5]" />
 ```
 
 ```csharp

@@ -1,20 +1,20 @@
-# Embed EditorKit
+# Embed Shin EditorKit
 
-Start with [the local packages](stage-2.md#install-locally). The editor targets .NET 10. Each library includes XML documentation for IDE completion. No account, registration, network or background process is required for basic editing.
+Start with the [quickstart and package map](package.md). The editor targets .NET 10. Each library includes XML documentation for IDE completion. No account, registration, network or background process is required for basic editing.
 
 | Need | Reference | Responsibility |
 | --- | --- | --- |
-| Nonvisual language tools, native host, immutable text | EditorKit.Core | Document, editing session, history, language contracts |
-| Native desktop control | EditorKit.Avalonia | Includes Core; the application chooses Avalonia.Desktop and theme |
-| Native Windows control | EditorKit.Wpf | [WPF XAML and host lifecycle](stage-6.md#embed-in-wpf); no Avalonia dependency |
+| Nonvisual language tools, native host, immutable text | Shin.EditorKit.Core | Document, editing session, history, language contracts |
+| Native desktop control | Shin.EditorKit.Avalonia | Includes Core; the application chooses Avalonia.Desktop and theme |
+| Native Windows control | Shin.EditorKit.Wpf | [WPF XAML and host lifecycle](stage-6.md#embed-in-wpf); no Avalonia dependency |
 | Windows Forms | Either desktop adapter | [ElementHost or WinFormsAvaloniaControlHost](stage-6.md#embed-in-winforms) |
-| Local JSON | EditorKit.Json | Includes Core; never pulls in Avalonia |
-| Markdown fences | EditorKit.Markdown | Includes Core and Markdig; the host selects child languages |
-| JavaScript | EditorKit.JavaScript | [Function bodies](#javascript-function-bodies) or tagged templates; the SQL adapter is optional |
-| C# | EditorKit.CSharp | [Roslyn, call help and local symbols](stage-5.md#c-with-roslyn) |
-| SQL | EditorKit.Sql | [Dialects, host catalog and validators](stage-5.md#supply-sql-metadata) |
-| PostgreSQL estimated plans | EditorKit.Sql | [Bind a supplied JSON plan to a snapshot](stage-5.md#postgresql-query-plans) |
-| External language server | EditorKit.Lsp | [Trusted stdio session and rename preview](lsp.md), no bundled server |
+| Local JSON | Shin.EditorKit.Json | Includes Core; never pulls in Avalonia |
+| Markdown fences | Shin.EditorKit.Markdown | Includes Core and Markdig; the host selects child languages |
+| JavaScript | Shin.EditorKit.JavaScript | [Function bodies](#javascript-function-bodies) or tagged templates; the SQL adapter is optional |
+| C# | Shin.EditorKit.CSharp | [Roslyn, call help and local symbols](stage-5.md#c-with-roslyn) |
+| SQL | Shin.EditorKit.Sql | [Dialects, host catalog and validators](stage-5.md#supply-sql-metadata) |
+| PostgreSQL estimated plans | Shin.EditorKit.Sql | [Bind a supplied JSON plan to a snapshot](stage-5.md#postgresql-query-plans) |
+| External language server | Shin.EditorKit.Lsp | [Trusted stdio session and rename preview](lsp.md), no bundled server |
 | Your language | Core only | See [Orbit](../samples/EditorKit.Orbit/OrbitLanguage.cs); this sample is not a NuGet dependency |
 
 ## First view
@@ -78,7 +78,7 @@ Use `SelectionChanged` to update a status bar. The primary range still drives `C
 Call `SelectAllMatches()` for existing search results or await `SelectNextOccurrenceAsync()` /
 `SelectAllOccurrencesAsync()` on the UI thread for literal selection. A document switch, an edit or new selection cancels pending work.
 
-For a nonvisual host, use just EditorKit.Core:
+For a nonvisual host, use just Shin.EditorKit.Core:
 
 ```csharp
 using EditorKit.Core;
@@ -231,8 +231,8 @@ return-type check, add the [optional runtime](packaging.md#optional-typescript-r
 alongside the JavaScript library. Pin both to the same candidate:
 
 ```xml
-<PackageReference Include="EditorKit.JavaScript" Version="[1.0.0-rc.4]" />
-<PackageReference Include="EditorKit.TypeScript.Runtime" Version="[1.0.0-rc.4]" />
+<PackageReference Include="Shin.EditorKit.JavaScript" Version="[1.0.0-rc.5]" />
+<PackageReference Include="Shin.EditorKit.TypeScript.Runtime" Version="[1.0.0-rc.5]" />
 ```
 
 Create the provider once on a background thread. The factory verifies the
@@ -260,7 +260,7 @@ if (proposal is { Incomplete: false })
 }
 ```
 
-The merge helper is in `EditorKit.Json`. It keeps existing constraints,
+The merge helper is in `Shin.EditorKit.Json`. It keeps existing constraints,
 annotations and requiredness, including nested properties and array items.
 It skips incompatible types, references and complex compositions. A partial
 proposal remains partial regardless of what the current contract contains.

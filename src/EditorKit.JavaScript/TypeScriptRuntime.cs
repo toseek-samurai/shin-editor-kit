@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace EditorKit.JavaScript;
 
-/// <summary>Resolves the optional EditorKit.TypeScript.Runtime package relative to the executable.
+/// <summary>Resolves the optional Shin.EditorKit.TypeScript.Runtime package relative to the executable.
 /// Does not search PATH, read user settings, or install tools at runtime.</summary>
 public static class TypeScriptRuntime
 {

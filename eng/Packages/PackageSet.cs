@@ -6,7 +6,8 @@ using System.Xml.Linq;
 
 namespace EditorKit.Packaging;
 
-internal sealed class PackageSet(string directory, string version, string revision, bool includeRuntime)
+internal sealed class PackageSet(string directory, string version, string revision, bool includeRuntime,
+    bool legacyBaseline = false)
 {
     // Portable PDB Embedded Source record, ECMA-335 extension used by Roslyn.
     private static readonly Guid EmbeddedSource = new("0E8A571B-6926-466E-B4AD-8AB04611F5FE");
@@ -28,22 +29,25 @@ internal sealed class PackageSet(string directory, string version, string revisi
     public string Feed => directory;
     public string Version => version;
     public bool IncludesRuntime => includeRuntime;
-    public IEnumerable<string> Ids => includeRuntime ? Dependencies.Keys.Append(TypeScriptAssets.Id) : Dependencies.Keys;
+    public IEnumerable<string> Ids => includeRuntime ? Libraries.Append(TypeScriptAssets.Id) : Libraries;
+    private IEnumerable<string> Libraries => Dependencies.Keys.Select(PackageId);
+    private string PackageId(string assembly) => legacyBaseline ? assembly : "Shin." + assembly;
     public string Archive(string id) => Path.Combine(directory, $"{id}.{version}.nupkg");
 
     public static string[] ApiBaseline(string path)
     {
-        const string previousVersion = "1.0.0-rc.3";
-        const string previousRevision = "1df73062f23667db54234c6b21cd3fc7bc3834f657d986e0f1e7753a3f91ad39";
+        const string previousVersion = "1.0.0-rc.4";
+        const string previousRevision = "40dd9714188087f7ed35a8037dff75a3f77dd5021fc23a11d112417d1154bbc5";
         // Inspect the nine library pairs before giving their exact paths to ApiCompat.
         // Never resolve an unpublished baseline by package name from a public feed.
-        new PackageSet(path, previousVersion, previousRevision, includeRuntime: false).Inspect(writeChecksums: false);
+        new PackageSet(path, previousVersion, previousRevision, includeRuntime: false, legacyBaseline: true)
+            .Inspect(writeChecksums: false);
         return [$"-p:EditorKitBaselineDirectory={path}", $"-p:EditorKitBaselineVersion={previousVersion}"];
     }
 
     public void Inspect(bool writeChecksums)
     {
-        var files = Dependencies.Keys.SelectMany(id => new[] { Archive(id), Path.ChangeExtension(Archive(id), ".snupkg") })
+        var files = Libraries.SelectMany(id => new[] { Archive(id), Path.ChangeExtension(Archive(id), ".snupkg") })
             .Concat(includeRuntime ? [Archive(TypeScriptAssets.Id)] : Array.Empty<string>())
             .Order(StringComparer.Ordinal).ToArray();
         var manifest = Path.Combine(directory, "SHA256SUMS");
@@ -53,7 +57,7 @@ internal sealed class PackageSet(string directory, string version, string revisi
         if (actual.Count != 0)
             throw new InvalidDataException($"Missing or unexpected candidate files: {string.Join(", ", actual)}");
 
-        foreach (var (id, dependencies) in Dependencies) InspectPair(id, dependencies);
+        foreach (var (assembly, dependencies) in Dependencies) InspectPair(assembly, dependencies);
         if (includeRuntime)
             CheckOrigin(TypeScriptAssets.Inspect(Archive(TypeScriptAssets.Id), version), TypeScriptAssets.Id);
         var hashes = files.Select(path =>
@@ -80,18 +84,21 @@ internal sealed class PackageSet(string directory, string version, string revisi
             throw new InvalidDataException($"{id}: expected repository revision {revision}.");
     }
 
-    private void InspectPair(string id, string[] dependencies)
+    private void InspectPair(string assembly, string[] dependencies)
     {
-        var tfm = id == "EditorKit.Wpf" ? "net10.0-windows7.0" : "net10.0";
-        var stem = $"lib/{tfm}/{id}";
+        var id = PackageId(assembly);
+        var tfm = assembly == "EditorKit.Wpf" ? "net10.0-windows7.0" : "net10.0";
+        var stem = $"lib/{tfm}/{assembly}";
         using var package = ZipFile.OpenRead(Archive(id));
         using var symbols = ZipFile.OpenRead(Path.ChangeExtension(Archive(id), ".snupkg"));
-        var metadata = CheckFiles(package, id, version, ["README.md", stem + ".dll", stem + ".xml"]);
+        string[] icons = legacyBaseline ? [] : ["shin-editorkit.png"];
+        var metadata = CheckFiles(package, id, version, ["README.md", .. icons, stem + ".dll", stem + ".xml"]);
         CheckOrigin(metadata, id);
+        if (!legacyBaseline) CheckGallery(package, metadata, id, $"src/{assembly}");
         CheckOrigin(CheckFiles(symbols, id, version, [stem + ".pdb"]), id + ".snupkg");
         var ns = metadata.Name.Namespace;
         if (metadata.Element(ns + "license")?.Value != "Apache-2.0" ||
-            metadata.Element(ns + "authors")?.Value != "EditorKit contributors" ||
+            (legacyBaseline && metadata.Element(ns + "authors")?.Value != "EditorKit contributors") ||
             string.IsNullOrWhiteSpace(metadata.Element(ns + "description")?.Value) ||
             string.IsNullOrWhiteSpace(metadata.Element(ns + "tags")?.Value) ||
             metadata.Element(ns + "readme")?.Value != "README.md")
@@ -99,13 +106,32 @@ internal sealed class PackageSet(string directory, string version, string revisi
 
         var group = metadata.Element(ns + "dependencies")!.Elements(ns + "group").Single();
         var declared = group.Elements(ns + "dependency").ToArray();
+        var expected = dependencies.Select(d => Dependencies.ContainsKey(d) ? PackageId(d) : d);
         if ((string?)group.Attribute("targetFramework") != tfm ||
             !declared.Select(d => (string?)d.Attribute("id")).Order(StringComparer.Ordinal)
-                .SequenceEqual(dependencies.Order(StringComparer.Ordinal)) ||
-            declared.Any(d => (string?)d.Attribute("id") == "EditorKit.Core" && (string?)d.Attribute("version") != version))
+                .SequenceEqual(expected.Order(StringComparer.Ordinal)) ||
+            declared.Any(d => (string?)d.Attribute("id") == PackageId("EditorKit.Core") && (string?)d.Attribute("version") != version))
             throw new InvalidDataException($"{id}: unexpected framework or dependency graph.");
 
         CheckSymbols(package, symbols, stem, revision.Length == 64);
+    }
+
+    internal static void CheckGallery(ZipArchive archive, XElement metadata, string id, string project)
+    {
+        var ns = metadata.Name.Namespace;
+        if (metadata.Element(ns + "title")?.Value.StartsWith("Shin EditorKit: ", StringComparison.Ordinal) != true ||
+            metadata.Element(ns + "authors")?.Value != "Shin EditorKit contributors" ||
+            metadata.Element(ns + "icon")?.Value != "shin-editorkit.png" ||
+            metadata.Element(ns + "readme")?.Value != "README.md")
+            throw new InvalidDataException($"{id}: missing gallery metadata.");
+
+        using var icon = ReadEntry(archive, "shin-editorkit.png");
+        using var reader = new StreamReader(archive.GetEntry("README.md")!.Open());
+        var readme = reader.ReadToEnd();
+        if (!icon.GetBuffer().AsSpan(0, (int)icon.Length).SequenceEqual(File.ReadAllBytes("docs/shin-editorkit.png")) ||
+            !readme.Contains(id, StringComparison.Ordinal) ||
+            readme.ReplaceLineEndings() != File.ReadAllText(Path.Combine(project, "README.md")).ReplaceLineEndings())
+            throw new InvalidDataException($"{id}: wrong gallery icon or README.");
     }
 
     private static void CheckSymbols(ZipArchive package, ZipArchive symbols, string stem, bool requireSources)

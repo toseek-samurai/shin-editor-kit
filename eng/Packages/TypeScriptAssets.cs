@@ -10,10 +10,10 @@ namespace EditorKit.Packaging;
 // nor the installed editor contact a registry or run an installer.
 internal static class TypeScriptAssets
 {
-    public const string Id = "EditorKit.TypeScript.Runtime";
+    public const string Id = "Shin.EditorKit.TypeScript.Runtime";
     public const string Node = "24.24.0";
     public const string Compiler = "5.9.3";
-    public const string Target = "eng/TypeScriptRuntime/EditorKit.TypeScript.Runtime.targets";
+    public const string Target = $"eng/TypeScriptRuntime/{Id}.targets";
     private static string[] Platforms => RuntimePayload.Platforms;
 
     // Upstream SHASUMS256 and npm dist.integrity values are pinned, not fetched
@@ -100,8 +100,8 @@ internal static class TypeScriptAssets
     public static XElement Inspect(string file, string version)
     {
         using var archive = ZipFile.OpenRead(file);
-        const string target = "buildTransitive/EditorKit.TypeScript.Runtime.targets";
-        var expected = new List<string> { "README.md", target, "THIRD-PARTY-NOTICES.txt" };
+        const string target = $"buildTransitive/{Id}.targets";
+        var expected = new List<string> { "README.md", "shin-editorkit.png", target, "THIRD-PARTY-NOTICES.txt" };
         foreach (var folder in Platforms.Append("common"))
         {
             var prefix = $"tools/{folder}/";
@@ -111,6 +111,7 @@ internal static class TypeScriptAssets
             expected.AddRange(files.Select(f => f.FullName));
         }
         var metadata = PackageSet.CheckFiles(archive, Id, version, [.. expected]);
+        PackageSet.CheckGallery(archive, metadata, Id, "eng/TypeScriptRuntime");
         if (metadata.Element(metadata.Name.Namespace + "license")?.Value != "THIRD-PARTY-NOTICES.txt")
             throw new InvalidDataException("Missing third-party license metadata.");
         using var installed = new StreamReader(archive.GetEntry(target)!.Open());

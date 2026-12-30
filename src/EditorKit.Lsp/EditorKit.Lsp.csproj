@@ -2,7 +2,9 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Opt-in, local language server sessions for EditorKit documents.</Description>
+    <Title>Shin EditorKit: Language Server Protocol</Title>
+    <Description>Connect a Shin EditorKit document to a trusted local LSP server for completion, diagnostics, navigation and rename previews.</Description>
+    <PackageTags>$(PackageTags);lsp;language-server;stdio</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />

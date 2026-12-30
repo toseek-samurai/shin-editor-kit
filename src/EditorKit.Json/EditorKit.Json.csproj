@@ -2,7 +2,9 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Local JSON language services for EditorKit, with optional schema hints.</Description>
+    <Title>Shin EditorKit: JSON</Title>
+    <Description>Local JSON completion, hover documentation, folding, diagnostics and quick fixes from a supported subset of JSON Schema.</Description>
+    <PackageTags>$(PackageTags);json;json-schema;completion</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />

@@ -1,0 +1,23 @@
+# Shin EditorKit: TypeScript Runtime
+
+Ship the optional Node.js and TypeScript checker with a .NET 10 executable. Use it for explicit JavaScript return type inference, not on every keystroke. This package contains runtime assets, not an editor or a language server.
+
+## Get started
+
+Reference `Shin.EditorKit.TypeScript.Runtime` and `Shin.EditorKit.JavaScript` in a .NET 10 project. Build an executable for `osx-arm64`, `linux-x64` or `win-x64`.
+
+```csharp
+using EditorKit.JavaScript;
+
+var checker = await Task.Run(() => TypeScriptRuntime.CreateProvider());
+var context = new JavaScriptContext([new("request.id", "number")]);
+var draft = new EditorKit.Core.EditorDocument("return { id: request.id };");
+var proposal = await checker.InferAsync(draft.Snapshot, context, CancellationToken.None);
+Console.WriteLine(proposal is { Incomplete: false });
+```
+
+Keep the entire `EditorKit-TypeScript` directory beside the executable, including licenses and notices.
+
+Create the provider once off the UI thread. The factory checks the payload; explicit inference starts the checker. Recheck the snapshot, context and proposed shape before accepting any result. The runtime does not install tools system-wide.
+
+[Supported platforms and deployment](https://github.com/toseek-samurai/shin-editor-kit/blob/main/docs/packaging.md#optional-typescript-runtime) · [Documentation](https://github.com/toseek-samurai/shin-editor-kit/tree/main/docs) · [Report an issue](https://github.com/toseek-samurai/shin-editor-kit/issues)

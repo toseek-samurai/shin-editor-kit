@@ -2,7 +2,9 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Optional Roslyn C# language services for EditorKit.</Description>
+    <Title>Shin EditorKit: C#</Title>
+    <Description>Roslyn-backed C# completion, signature help, diagnostics and symbol navigation with a host-supplied compilation or local references.</Description>
+    <PackageTags>$(PackageTags);csharp;roslyn;completion</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />

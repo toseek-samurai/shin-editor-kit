@@ -2,7 +2,9 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Offline SQL editing with host catalogs, dialect-aware completion and advisory rules.</Description>
+    <Title>Shin EditorKit: SQL</Title>
+    <Description>PostgreSQL and ClickHouse completion from your schema. Check SQL offline and show diagnostics from a supplied PostgreSQL query plan.</Description>
+    <PackageTags>$(PackageTags);sql;postgresql;clickhouse;autocomplete</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />

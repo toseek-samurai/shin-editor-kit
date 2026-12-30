@@ -2,14 +2,21 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:editor="using:EditorKit.Avalonia"
         x:Class="EditorKit.Playground.MainWindow"
-        Title="EditorKit Playground" Width="1290" Height="796" MinWidth="900" MinHeight="540"
+        Title="Shin EditorKit Playground" Width="1290" Height="796" MinWidth="900" MinHeight="540"
         WindowStartupLocation="CenterScreen">
   <Grid RowDefinitions="58,Auto,*,30">
     <Border Background="{DynamicResource Bar}" BorderBrush="{DynamicResource Edge}" BorderThickness="0,0,0,1">
       <Grid ColumnDefinitions="Auto,*,Auto" Margin="18,0,14,0">
         <StackPanel Orientation="Horizontal" Spacing="10">
-          <TextBlock Classes="icon" Text="&#xe205;" FontSize="27" Foreground="{DynamicResource Mint}" />
-          <TextBlock Text="EditorKit" FontWeight="Bold" FontSize="18" />
+          <Viewbox Width="32" Height="32">
+            <Border x:Name="ProductMark" Width="128" Height="128" CornerRadius="28" Background="#111724">
+              <Canvas>
+                <Path Fill="#56E6C2" Data="M109 22 L95 40 H53 L42 51 H75 L49 73 H29 L15 56 L49 22 Z" />
+                <Path Fill="#A898FF" Data="M19 106 L33 88 H75 L86 77 H53 L79 55 H99 L113 72 L79 106 Z" />
+              </Canvas>
+            </Border>
+          </Viewbox>
+          <TextBlock Text="Shin EditorKit" FontWeight="Bold" FontSize="18" />
           <TextBlock Text="/" FontSize="17" Foreground="{DynamicResource Muted}" />
           <TextBlock Text="Playground" Foreground="{DynamicResource Soft}" FontSize="15" />
         </StackPanel>

@@ -6,22 +6,18 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsPackable>false</IsPackable>
     <VersionPrefix>1.0.0</VersionPrefix>
-    <VersionSuffix>rc.4</VersionSuffix>
-    <Authors>EditorKit contributors</Authors>
+    <VersionSuffix>rc.5</VersionSuffix>
+    <Authors>Shin EditorKit contributors</Authors>
     <RepositoryUrl>https://github.com/toseek-samurai/shin-editor-kit</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
-    <PackageTags>editorkit;code-editor;text-editor;dotnet;$(MSBuildProjectName)</PackageTags>
+    <PackageTags>shin;editorkit;code-editor;text-editor;dotnet</PackageTags>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <IncludeSymbols Condition="'$(ContinuousIntegrationBuild)' == 'true'">true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <EnablePackageValidation>true</EnablePackageValidation>
     <ApiCompatEnableRuleCannotChangeParameterName>true</ApiCompatEnableRuleCannotChangeParameterName>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageOutputPath>$(MSBuildThisFileDirectory)artifacts/packages</PackageOutputPath>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
-  <ItemGroup>
-    <None Include="$(MSBuildThisFileDirectory)docs/package.md" Pack="true" PackagePath="README.md" Link="PackageReadme.md" />
-  </ItemGroup>
 </Project>

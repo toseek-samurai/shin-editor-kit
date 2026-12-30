@@ -1,4 +1,15 @@
 <Project>
+  <!-- Only the NuGet identity changes. DLL names, XAML assembly references and namespaces stay EditorKit.*. -->
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
+    <PackageId>Shin.$(MSBuildProjectName)</PackageId>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>shin-editorkit.png</PackageIcon>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsPackable)' == 'true'">
+    <None Update="README.md" Pack="true" PackagePath="/" />
+    <None Include="$(MSBuildThisFileDirectory)docs/shin-editorkit.png" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
   <PropertyGroup Condition="'$(EditorKitBaselineDirectory)' != '' and '$(IsPackable)' == 'true'">
     <PackageValidationBaselinePath>$(EditorKitBaselineDirectory)/$(MSBuildProjectName).$(EditorKitBaselineVersion).nupkg</PackageValidationBaselinePath>
   </PropertyGroup>

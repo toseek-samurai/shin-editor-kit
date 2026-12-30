@@ -47,6 +47,12 @@ public sealed partial class MainWindow
             Check(ViewA.CachedLines > 10 && ViewB.CachedLines > 10, "Both views rendered");
             Check(ViewA.FirstVisibleLine == 0 && ViewB.FirstVisibleLine > 0, "Independent viewports");
             Save("split");
+            // Export the same mark used by the running application for the package gallery.
+            using (var mark = new RenderTargetBitmap(new PixelSize(128, 128)))
+            {
+                mark.Render(ProductMark);
+                mark.Save(Path.Combine(path, "shin-editorkit.png"), PngBitmapEncoderOptions.Default);
+            }
             var source = current.Document.GetText();
             ViewA.Focus();
             var cached = ViewA.CachedLines;

@@ -44,7 +44,11 @@ internal static class Consumers
                 <add key="dependencies" value="https://api.nuget.org/v3/index.json" />
               </packageSources>
               <packageSourceMapping>
-                <packageSource key="candidate"><package pattern="EditorKit.*" /></packageSource>
+                <packageSource key="candidate">
+                  <package pattern="Shin.EditorKit.*" />
+                  <!-- Fail locally if an old, unpublished ID slips back into the graph. -->
+                  <package pattern="EditorKit.*" />
+                </packageSource>
                 <packageSource key="dependencies"><package pattern="*" /></packageSource>
               </packageSourceMapping>
             </configuration>
@@ -70,7 +74,7 @@ internal static class Consumers
               <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
             </PropertyGroup>
             """));
-        var expected = new HashSet<string> { "EditorKit.Core" };
+        var expected = new HashSet<string> { "Shin.EditorKit.Core" };
         bool runtime = packages.IncludesRuntime && name == "EditorKit.Tests";
         if (runtime)
         {
@@ -82,14 +86,15 @@ internal static class Consumers
         }
         foreach (var reference in project.Descendants("ProjectReference").ToList())
         {
-            var id = Path.GetFileNameWithoutExtension(reference.Attribute("Include")!.Value);
-            if (id == "EditorKit.Orbit")
+            var assembly = Path.GetFileNameWithoutExtension(reference.Attribute("Include")!.Value);
+            if (assembly == "EditorKit.Orbit")
             {
                 // Orbit is host code, not a distributable library.
                 CopySources("samples/EditorKit.Orbit", host);
                 reference.Remove();
                 continue;
             }
+            var id = "Shin." + assembly;
             expected.Add(id);
             reference.ReplaceWith(new XElement("PackageReference", new XAttribute("Include", id)));
         }
@@ -204,7 +209,9 @@ internal static class Consumers
         {
             if (library.Value.GetProperty("type").GetString() != "package")
                 throw new InvalidDataException($"{library.Name} was not installed as a package.");
-            if (!library.Name.StartsWith("EditorKit.", StringComparison.OrdinalIgnoreCase)) continue;
+            if (library.Name.StartsWith("EditorKit.", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Legacy package in a Shin EditorKit consumer: {library.Name}.");
+            if (!library.Name.StartsWith("Shin.EditorKit.", StringComparison.OrdinalIgnoreCase)) continue;
             var id = library.Name.Split('/')[0];
             if (!expected.Remove(id) || library.Name != $"{id}/{packages.Version}")
                 throw new InvalidDataException($"Unexpected EditorKit dependency: {library.Name}.");

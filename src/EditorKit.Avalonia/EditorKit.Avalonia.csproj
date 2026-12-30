@@ -2,7 +2,9 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Native Avalonia code editor with independent views of an EditorKit document.</Description>
+    <Title>Shin EditorKit: Avalonia</Title>
+    <Description>Native Avalonia 12 code editor for Windows, macOS and Linux. Split views, multiple carets, completion and inline diagnostics without a browser.</Description>
+    <PackageTags>$(PackageTags);avalonia;syntax-highlighting;autocomplete</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />

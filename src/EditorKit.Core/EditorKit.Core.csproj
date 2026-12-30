@@ -2,6 +2,8 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Persistent editor snapshots, grouped text edits, navigation and literal search for .NET.</Description>
+    <Title>Shin EditorKit: Core</Title>
+    <Description>Dependency-free text model for .NET editors. Share immutable snapshots, group edits into undo steps and search across revisions.</Description>
+    <PackageTags>$(PackageTags);text-buffer;snapshots;undo</PackageTags>
   </PropertyGroup>
 </Project>

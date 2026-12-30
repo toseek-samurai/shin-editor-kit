@@ -2,7 +2,9 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Language injections for Markdown documents in EditorKit.</Description>
+    <Title>Shin EditorKit: Markdown</Title>
+    <Description>Bring highlighting, completion and diagnostics to fenced code in Markdown using the language providers you choose.</Description>
+    <PackageTags>$(PackageTags);markdown;markdig;syntax-highlighting</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />

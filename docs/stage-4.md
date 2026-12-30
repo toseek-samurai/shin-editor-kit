@@ -1,4 +1,4 @@
-# Stage 4: language injections and advanced editing
+# Language injections and advanced editing
 
 Two optional host adapters reuse the [language SDK](stage-3.md). The editor still owns a single editable document and one undo history. An embedded provider reads only its virtual text. No JavaScript evaluation, SQL execution or database lookup is involved.
 
@@ -14,9 +14,9 @@ Two optional host adapters reuse the [language SDK](stage-3.md). The editor stil
 Use the [local feed](stage-2.md#install-locally). Install only the adapters you need. These optional packages do not reference each other or Avalonia.
 
 ```xml
-<PackageReference Include="EditorKit.Markdown" Version="[1.0.0-rc.4]" />
-<PackageReference Include="EditorKit.JavaScript" Version="[1.0.0-rc.4]" />
-<PackageReference Include="EditorKit.Json" Version="[1.0.0-rc.4]" />
+<PackageReference Include="Shin.EditorKit.Markdown" Version="[1.0.0-rc.5]" />
+<PackageReference Include="Shin.EditorKit.JavaScript" Version="[1.0.0-rc.5]" />
+<PackageReference Include="Shin.EditorKit.Json" Version="[1.0.0-rc.5]" />
 ```
 
 ```csharp
@@ -54,7 +54,7 @@ A host layout and successful merged analysis are shared by views requesting the 
 | --- | --- |
 | Markdown | [Markdig](https://github.com/xoofx/markdig) 1.8.0 (BSD-2-Clause). Only top-level [fences](https://spec.commonmark.org/0.31.2/#fenced-code-blocks), matched by first info word, case insensitive. Indentation and interior CR/LF are verbatim; the final line break before a closer belongs to Markdown. A blank content line is editable. Adjacent fence lines without a content line have no insertion region. Unclosed fences run to EOF. No list or quote de-indentation. Up to 1,048,576 units, 50,000 lines and 64 registered blocks. |
 | JavaScript | [Acornima](https://github.com/adams85/acornima) 1.9.6 (BSD-3-Clause). Module syntax and one exact, bare tag. Uses cooked values. Each interpolation contributes `?` to the virtual text, never the expression's value. Use only with a child that understands this convention. Invalid escapes have no editable child. An unfinished template can recover if appending a closing backtick yields a valid module. Other parse errors may suspend injections. Identifier completion in expressions uses earlier top-level variable declarations, not full scope or type resolution. Up to 262,144 units, 64 templates and 8,192 substitutions per template. |
-| SQL | [EditorKit.Sql](stage-5.md#supply-sql-metadata) uses SqlParserCS 0.6.5 (MIT), explicit PostgreSQL or ClickHouse profiles and a host-supplied catalog. SQL inside templates has the same metadata rules as standalone SQL. No connection or execution. |
+| SQL | [Shin.EditorKit.Sql](stage-5.md#supply-sql-metadata) uses SqlParserCS 0.6.5 (MIT), explicit PostgreSQL or ClickHouse profiles and a host-supplied catalog. SQL inside templates has the same metadata rules as standalone SQL. No connection or execution. |
 | Composition | The composite provider stops at virtual depth four. A trusted host should also bound parse work and requested edits. [Multi-caret editing](stage-2.md#multiple-selections) does not fan out language completions or quick fixes. The [LSP adapter](lsp.md) is for top-level buffers, not automatic projection of nested regions. |
 
 ## Inline diagnostics
