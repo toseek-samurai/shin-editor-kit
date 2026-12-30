@@ -132,8 +132,10 @@ dotnet run --project samples/EditorKit.WinForms -c Release -- --smoke
 
 ## Project status
 
-**1.0.0-rc.3** is a release candidate, not a NuGet.org release. It keeps the
-RC.2 editor API, including [opt-in host reference checks](docs/embedding.md#javascript-function-bodies)
+**1.0.0-rc.4** is a release candidate, not a NuGet.org release. It keeps the
+RC.3 editor API and preserves [SQL highlighting](docs/stage-5.md#supply-sql-metadata)
+before incomplete tokens without diagnosing a synthetic statement. It retains
+[opt-in host reference checks](docs/embedding.md#javascript-function-bodies)
 and snapshot-bound host diagnostics. The [macOS package probe](docs/packaging.md#optional-typescript-runtime)
 preserves the signature of the bundled Node executable.
 The control is custom-drawn, not a wrapper around a browser, TextBox or AvaloniaEdit.

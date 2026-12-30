@@ -4,8 +4,8 @@
 Neither EditorKit.Core nor EditorKit.Avalonia depends on a compiler or a SQL parser.
 
 ```xml
-<PackageReference Include="EditorKit.CSharp" Version="[1.0.0-rc.3]" />
-<PackageReference Include="EditorKit.Sql" Version="[1.0.0-rc.3]" />
+<PackageReference Include="EditorKit.CSharp" Version="[1.0.0-rc.4]" />
+<PackageReference Include="EditorKit.Sql" Version="[1.0.0-rc.4]" />
 ```
 
 ## C# with Roslyn
@@ -136,6 +136,11 @@ sealed class PricePolicy : ISqlValidator
   names and named parameters. Identifiers fold to lowercase when unquoted in PostgreSQL. ClickHouse
   uses case-sensitive catalog names. Completion never guesses between duplicate aliases or schemas.
   Ambiguous bare column filters are skipped. Only a uniquely matching column prefix offers a correction.
+- When a string, quoted identifier or comment is unfinished, the dialect lexer gets
+  one attempt to recover the prefix. The original `sql.literal` remains; no text is
+  inserted. Only lexical colors and host parameter paths in verified code are available.
+  Schema diagnostics, database lookups, quick fixes and AST rules resume after the
+  token is closed. If the prefix cannot be verified, only the diagnostic is returned.
 - [SqlParserCS 0.6.5](https://github.com/TylerBrinks/SqlParser-cs) provides dialect tokenization and an AST
   check for local rules. Failed or unsupported parsing suspends the rules; lack of diagnostics does **not**
   certify valid SQL. No general CTE, nested SELECT, union or procedural scope resolution. The adapter

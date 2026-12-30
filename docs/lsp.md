@@ -48,7 +48,7 @@ A server-specific smoke only proves the features requested in that scenario.
 
 ## Minimal nonvisual host
 
-Reference `EditorKit.Lsp` at `1.0.0-rc.3` from the [local feed](stage-2.md#install-locally).
+Reference `EditorKit.Lsp` at `1.0.0-rc.4` from the [local feed](stage-2.md#install-locally).
 Here the host passes a trusted absolute executable path and an absolute workspace directory.
 The document is virtual: no source file needs to be written. The sample uses clangd flags;
 other servers need their own arguments.

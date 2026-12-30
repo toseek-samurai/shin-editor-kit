@@ -71,6 +71,71 @@ public sealed class SqlTests
     [InlineData("select 1; select p.| from products p")]
     public void Catalog_lookup_does_not_guess_a_table(string sql) => Assert.Null(Lookup(sql));
 
+    [Theory]
+    [InlineData(SqlDialect.PostgreSql, "'unfinished", TokenKind.String)]
+    [InlineData(SqlDialect.PostgreSql, "'a''b\r\n:session.user.", TokenKind.String)]
+    [InlineData(SqlDialect.PostgreSql, "E'unfinished", TokenKind.String)]
+    [InlineData(SqlDialect.PostgreSql, "e'last\\", TokenKind.String)]
+    [InlineData(SqlDialect.PostgreSql, "U&'unfinished", TokenKind.String)]
+    [InlineData(SqlDialect.PostgreSql, "\"identifier", TokenKind.String)]
+    [InlineData(SqlDialect.PostgreSql, "$tag$unfinished", TokenKind.String)]
+    [InlineData(SqlDialect.PostgreSql, "$$unfinished", TokenKind.String)]
+    [InlineData(SqlDialect.ClickHouse, "'unfinished", TokenKind.String)]
+    [InlineData(SqlDialect.ClickHouse, "\u0060identifier", TokenKind.String)]
+    [InlineData(SqlDialect.ClickHouse, "/* unfinished", TokenKind.Comment)]
+    public async Task IncompleteSqlPreservesColorsWithoutValidatingAPrefix(SqlDialect dialect, string tail, TokenKind kind)
+    {
+        const string prefix = "SELECT :session.user.id, 42\r\nFROM absent WHERE name = ";
+        var catalog = Catalog with { Dialect = dialect, Parameters = [new("session.user.id")] };
+        var result = await Analyze(prefix + tail, catalog);
+        Assert.Equal("sql.literal", Assert.Single(result.Diagnostics).Code);
+        Assert.Contains(result.Tokens, t => t.Kind == TokenKind.Keyword && t.Span.Start == 0);
+        Assert.Contains(result.Tokens, t => t.Kind == TokenKind.Number);
+        Assert.Equal(kind, result.Tokens[^1].Kind);
+        Assert.Equal(new TextSpan(prefix.Length, tail.Length), result.Tokens[^1].Span);
+        Assert.Contains(await Complete("SELECT :session.user.|, " + tail, catalog), c => c.Label == "id");
+        Assert.Empty(await Complete(prefix + tail + " :session.user.|", catalog));
+        Assert.Null(Lookup("select * from pro| where title = " + tail, catalog));
+    }
+
+    [Fact]
+    public async Task ClosedEscapedLiteralsPreserveOffsetsAndSemanticChecks()
+    {
+        const string text = "SELECT E'first', 'value', U&'valid', 'menu&', 3 FROM absent -- note";
+        var result = await Analyze(text);
+        Assert.Equal("sql.table", Assert.Single(result.Diagnostics).Code);
+        Assert.Equal(["E'first'", "'value'", "U&'valid'", "'menu&'"], result.Tokens.Where(t => t.Kind == TokenKind.String)
+            .Select(t => text.Substring(t.Span.Start, t.Span.Length)).ToArray());
+        var comment = Assert.Single(result.Tokens, t => t.Kind == TokenKind.Comment);
+        Assert.Equal(new TextSpan(text.IndexOf("--", StringComparison.Ordinal), 7), comment.Span);
+        Assert.All(result.Tokens, t => Assert.True(t.Span.Fits(text.Length)));
+    }
+
+    [Fact]
+    public async Task EscapedLiteralHandlingDoesNotChangeQuotedIdentifiers()
+    {
+        const string identifier = "E'test";
+        var source = "SELECT 1 FROM \"E'test\" WHERE id = E'123'";
+        var result = await Analyze(source, Catalog with { Tables = [Products with { Name = identifier }] });
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public async Task CompletingALiteralRestoresSemanticAnalysisOnTheSameAdapter()
+    {
+        var language = SqlLanguage.Create(Catalog);
+        var document = new EditorDocument("SELECT * FROM absent WHERE name = 'unfinished");
+        var before = document.Snapshot;
+        var first = await language.Analyzer!.AnalyzeAsync(before, Stop);
+        Assert.Equal("sql.literal", Assert.Single(first.Diagnostics).Code);
+        var end = before.GetPoint(before.Length);
+        document.Replace(end, end, "'");
+        var second = await language.Analyzer.AnalyzeAsync(document.Snapshot, Stop);
+        Assert.Equal("sql.table", Assert.Single(second.Diagnostics).Code);
+        Assert.Equal("sql.literal", Assert.Single(first.Diagnostics).Code);
+        Assert.Equal("sql.limit", Assert.Single((await Analyze(new string(' ', 65_536) + "'")).Diagnostics).Code);
+    }
+
     [Fact]
     public void OnlyCompleteMetadataCanEstablishMissingIndexes()
     {

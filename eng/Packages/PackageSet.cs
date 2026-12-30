@@ -33,8 +33,8 @@ internal sealed class PackageSet(string directory, string version, string revisi
 
     public static string[] ApiBaseline(string path)
     {
-        const string previousVersion = "1.0.0-rc.2";
-        const string previousRevision = "0373d3d8125b38303c32f7986149a0b0ebbd16f25118ecf77c682552f0fcfb0f";
+        const string previousVersion = "1.0.0-rc.3";
+        const string previousRevision = "1df73062f23667db54234c6b21cd3fc7bc3834f657d986e0f1e7753a3f91ad39";
         // Inspect the nine library pairs before giving their exact paths to ApiCompat.
         // Never resolve an unpublished baseline by package name from a public feed.
         new PackageSet(path, previousVersion, previousRevision, includeRuntime: false).Inspect(writeChecksums: false);

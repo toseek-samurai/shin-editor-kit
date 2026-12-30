@@ -9,8 +9,8 @@ The editor works without any language. The optional [JSON adapter](../src/Editor
 Pack the solution as described in [stage 2](stage-2.md). In a .NET 10 Avalonia application reference both local packages:
 
 ```xml
-<PackageReference Include="EditorKit.Avalonia" Version="[1.0.0-rc.3]" />
-<PackageReference Include="EditorKit.Json" Version="[1.0.0-rc.3]" />
+<PackageReference Include="EditorKit.Avalonia" Version="[1.0.0-rc.4]" />
+<PackageReference Include="EditorKit.Json" Version="[1.0.0-rc.4]" />
 ```
 
 ```csharp

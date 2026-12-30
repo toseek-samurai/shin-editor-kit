@@ -201,12 +201,23 @@ public static class SqlLanguage
         var text = snapshot.GetText();
         Dialect dialect = schema.Catalog.Dialect == SqlDialect.PostgreSql ? new PostgreSqlDialect() : new ClickHouseDialect();
         IList<Token> stream;
-        try { stream = new Tokenizer().Tokenize(text, dialect); }
+        int endOfCode = text.Length;
+        Diagnostic? incomplete = null;
+        var input = LexerInput(text);
+        try { stream = new Tokenizer().Tokenize(input, dialect); }
         catch (TokenizeException error)
         {
-            var at = snapshot.Clamp(new((int)error.Line - 1, (int)error.Column - 1));
-            return new(new() { Diagnostics = [new(new(snapshot.GetOffset(at), 0), "Incomplete SQL literal.")
-                { Code = "sql.literal" }] });
+            // SqlParserCS discards its stream on an incomplete token. Try the prefix once.
+            token.ThrowIfCancellationRequested();
+            int offset = error.Line > snapshot.LineCount ? text.Length :
+                snapshot.GetOffset(snapshot.Clamp(new((int)error.Line - 1, (int)error.Column - 1)));
+            endOfCode = IncompleteStart(text, offset);
+            var description = endOfCode >= 0 && text.AsSpan(endOfCode).StartsWith("/*", StringComparison.Ordinal)
+                ? "Incomplete SQL comment." : "Incomplete SQL literal.";
+            incomplete = new(new(endOfCode < 0 ? offset : endOfCode, 0), description) { Code = "sql.literal" };
+            if (endOfCode < 0) return new(new() { Diagnostics = [incomplete] });
+            try { stream = new Tokenizer().Tokenize(input.AsSpan(0, endOfCode), dialect); }
+            catch (TokenizeException) { return new(new() { Diagnostics = [incomplete] }); }
         }
 
         var words = new List<Part>();
@@ -216,7 +227,9 @@ public static class SqlLanguage
         {
             token.ThrowIfCancellationRequested();
             int start = Offset(stream[i]);
-            int end = i + 1 == stream.Count ? snapshot.Length : Offset(stream[i + 1]);
+            if (stream[i] is HexStringLiteral && start > 0 && text[start] == '&' && input[start] == 'X')
+                start--;
+            int end = i + 1 == stream.Count ? endOfCode : Offset(stream[i + 1]);
             if (end <= start) continue;
             var span = new TextSpan(start, end - start);
             if (stream[i] is Whitespace space)
@@ -231,18 +244,30 @@ public static class SqlLanguage
                 ? word.QuoteStyle is null && schema.Catalog.Dialect == SqlDialect.PostgreSql
                     ? word.Value.ToLowerInvariant() : word.Value
                 : null;
+            if (name != null && !ReferenceEquals(input, text) &&
+                !input.AsSpan(start, span.Length).SequenceEqual(text.AsSpan(start, span.Length)))
+            {
+                var original = text.AsSpan(start, span.Length);
+                if (TakeName(ref original, schema.Catalog.Dialect, out var restored)) name = restored;
+            }
             words.Add(new(stream[i], span, name));
         }
 
         var scope = new SqlScope(schema, words);
         var problems = new List<Diagnostic>();
-        scope.Bind(snapshot, colors, problems, token);
+        scope.Bind(snapshot, colors, problems, token, lexicalOnly: incomplete != null);
+        if (incomplete != null)
+        {
+            var comment = text.AsSpan(endOfCode).StartsWith("/*", StringComparison.Ordinal);
+            colors.Add(new(new(endOfCode, text.Length - endOfCode), comment ? TokenKind.Comment : TokenKind.String));
+            problems.Add(incomplete);
+        }
         var result = new LanguageAnalysis
         {
             Tokens = [.. colors.OrderBy(t => t.Span.Start)],
             Diagnostics = [.. problems.OrderBy(d => d.Span.Start).Take(100)]
         };
-        return new(result, scope, text, dialect);
+        return incomplete == null ? new(result, scope, input, dialect) : new(result);
 
         int Offset(Token item)
         {
@@ -253,5 +278,41 @@ public static class SqlLanguage
 
         static Revision Notice(string message, string code) =>
             new(new() { Diagnostics = [new(default, message, DiagnosticSeverity.Information) { Code = code }] });
+    }
+
+    // SqlParserCS 0.6.5 decodes E and U& escapes while tokenizing. Its decoder
+    // can read past EOF and advance locations twice. We need boundaries, never
+    // decoded values. Use its bounded, backslash-aware X literal reader instead.
+    // Preserve UTF-16 width and lines for both the lexer and the advisory AST.
+    private static string LexerInput(string text)
+    {
+        char[]? copy = null;
+        for (int i = 1; i < text.Length; i++)
+        {
+            if (text[i] != '\'') continue;
+            if (text[i - 1] is 'E' or 'e')
+                (copy ??= text.ToCharArray())[i - 1] = 'X';
+            else if (text[i - 1] == '&' && i >= 2 && text[i - 2] is 'U' or 'u')
+                " X".CopyTo((copy ??= text.ToCharArray()).AsSpan(i - 2));
+        }
+        return copy == null ? text : new string(copy);
+    }
+
+    private static int IncompleteStart(string text, int offset)
+    {
+        // Ordinary quoted tokens report their opener. Block comments and
+        // dollar-quoted strings report EOF instead. The lexer verifies the cut.
+        if (offset < text.Length && text[offset] == '\'')
+        {
+            if (offset >= 2 && text[offset - 1] == '&' && text[offset - 2] is 'U' or 'u') return offset - 2;
+            if (offset >= 1 && text[offset - 1] is 'E' or 'e' or 'X' or 'x' or 'N' or 'n') return offset - 1;
+        }
+        if (offset < text.Length - 1 || offset < text.Length && text[offset] is '\'' or '"' or '\u0060') return offset;
+        int comment = text.LastIndexOf("/*", StringComparison.Ordinal);
+        int dollar = text.LastIndexOf('$');
+        if (dollar <= comment || dollar < 1) return comment;
+        int i = dollar - 1;
+        while (i >= 0 && (char.IsLetterOrDigit(text[i]) || text[i] == '_')) i--;
+        return i >= 0 && text[i] == '$' ? i : comment;
     }
 }

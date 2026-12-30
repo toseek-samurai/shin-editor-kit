@@ -29,9 +29,10 @@ internal sealed class SqlScope(Schema schema, List<Part> words, IReadOnlyDiction
     public bool CanValidate => IsSimple && !incompleteScope && aliases.Count > 0;
     public ImmutableArray<SqlSource> Sources => CanValidate ? [.. sources] : [];
 
-    public void Bind(TextSnapshot snapshot, List<SyntaxToken> colors, List<Diagnostic> problems, CancellationToken token)
+    public void Bind(TextSnapshot snapshot, List<SyntaxToken> colors, List<Diagnostic> problems, CancellationToken token,
+        bool lexicalOnly)
     {
-        IsSimple = words.Count > 0 && words[0].Is("select") && words.Count(w => w.Is("select")) == 1 &&
+        IsSimple = !lexicalOnly && words.Count > 0 && words[0].Is("select") && words.Count(w => w.Is("select")) == 1 &&
                    !words.SkipLast(1).Any(p => p.Token is SemiColon);
         if (IsSimple) ReadSources(problems);
         for (int i = 0; i < words.Count; i++)
@@ -64,7 +65,7 @@ internal sealed class SqlScope(Schema schema, List<Part> words, IReadOnlyDiction
                 Word when !part.Identifier => TokenKind.Keyword,
                 Word when i + 1 < words.Count && words[i + 1].Token is LeftParen => TokenKind.Function,
                 Word => TokenKind.Variable,
-                SingleQuotedString or DoubleQuotedString => TokenKind.String,
+                SingleQuotedString or DoubleQuotedString or HexStringLiteral or DollarQuotedString => TokenKind.String,
                 Number => TokenKind.Number,
                 _ => null
             };

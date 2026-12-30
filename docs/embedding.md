@@ -231,8 +231,8 @@ return-type check, add the [optional runtime](packaging.md#optional-typescript-r
 alongside the JavaScript library. Pin both to the same candidate:
 
 ```xml
-<PackageReference Include="EditorKit.JavaScript" Version="[1.0.0-rc.3]" />
-<PackageReference Include="EditorKit.TypeScript.Runtime" Version="[1.0.0-rc.3]" />
+<PackageReference Include="EditorKit.JavaScript" Version="[1.0.0-rc.4]" />
+<PackageReference Include="EditorKit.TypeScript.Runtime" Version="[1.0.0-rc.4]" />
 ```
 
 Create the provider once on a background thread. The factory verifies the
