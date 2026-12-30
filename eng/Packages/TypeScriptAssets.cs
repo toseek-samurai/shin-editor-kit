@@ -1,8 +1,8 @@
 using EditorKit.JavaScript;
 using System.Formats.Tar;
 using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Xml.Linq;
+using static EditorKit.Packaging.VerifiedInputs;
 
 namespace EditorKit.Packaging;
 
@@ -24,9 +24,6 @@ internal static class TypeScriptAssets
         ["linux-x64"] = ("linux-x64.tar.gz", "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937"),
         ["win-x64"] = ("win-x64.zip", "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc")
     };
-
-    private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
-        { Timeout = TimeSpan.FromMinutes(4), MaxResponseContentBufferSize = 80 * 1024 * 1024 };
 
     public static async Task PrepareAsync(string root)
     {
@@ -130,29 +127,6 @@ internal static class TypeScriptAssets
     public static bool IsLodash(string name) => name == "index.d.ts" ||
         name.StartsWith("common/", StringComparison.Ordinal) && name.EndsWith(".d.ts", StringComparison.Ordinal) &&
         name[7..].All(c => char.IsAsciiLetter(c) || c == '.');
-
-    private static async Task<string> FetchAsync(string address, byte[] expected)
-    {
-        var cache = Directory.CreateDirectory("artifacts/verified-inputs");
-        string file = Path.Combine(cache.FullName, Path.GetFileName(address));
-        if (!File.Exists(file))
-        {
-            Console.WriteLine($"Fetching {address}");
-            var data = await Client.GetByteArrayAsync(address);
-            using var source = new MemoryStream(data);
-            Check(source);
-            await File.WriteAllBytesAsync(file, data);
-        }
-        using var input = File.OpenRead(file);
-        Check(input);
-        return file;
-
-        void Check(Stream source)
-        {
-            var hash = expected.Length == 32 ? SHA256.HashData(source) : SHA512.HashData(source);
-            if (!hash.SequenceEqual(expected)) throw new InvalidDataException($"Digest mismatch: {file}");
-        }
-    }
 
     private static void Extract(string archive, string root, Func<string, string?> select)
     {

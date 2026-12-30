@@ -99,6 +99,73 @@ public sealed class SqlTests
     }
 
     [Fact]
+    public async Task EditingJsonKeysRestoresCompletionWithoutChangingTheSnapshot()
+    {
+        const string sql = "SELECT title->>'e' FROM products WHERE tenant = :ctx.brand.code";
+        var language = SqlLanguage.Create(Catalog with { Parameters = [new("ctx.brand.code")] });
+        var doc = new EditorDocument(sql);
+        int quote = sql.LastIndexOf('\'');
+        int caret = sql.IndexOf("brand", StringComparison.Ordinal);
+        var before = doc.Snapshot;
+        await CheckComplete();
+        doc.Replace(before.GetPoint(quote), before.GetPoint(quote + 1), "");
+        var pending = await language.Analyzer!.AnalyzeAsync(doc.Snapshot, Stop);
+        Assert.Equal("sql.literal", Assert.Single(pending.Diagnostics).Code);
+        Assert.Equal(new TextSpan(quote - 2, doc.Snapshot.Length - quote + 2), pending.Tokens[^1].Span);
+        Assert.Empty(await language.Completion!.CompleteAsync(new(doc.Snapshot, caret - 1), Stop));
+        doc.Undo();
+        await CheckComplete();
+        Assert.Equal(sql, before.GetText());
+
+        async Task CheckComplete()
+        {
+            var snapshot = doc.Snapshot;
+            Assert.Empty((await language.Analyzer!.AnalyzeAsync(snapshot, Stop)).Diagnostics);
+            var hint = Assert.Single(await language.Completion!.CompleteAsync(new(snapshot, caret), Stop));
+            Assert.Equal("brand", hint.Label);
+            Assert.Equal(new TextSpan(caret, "brand".Length), hint.Replacement);
+            Assert.Same(snapshot, doc.Snapshot);
+            Assert.Equal(sql, snapshot.GetText());
+        }
+    }
+
+    [Theory]
+    [InlineData("->>", "'key'", TokenKind.String)]
+    [InlineData("->> ", "'key'", TokenKind.String)]
+    [InlineData("->>", "0", TokenKind.Number)]
+    [InlineData("->> ", "12", TokenKind.Number)]
+    [InlineData("->>'list'->>", "10", TokenKind.Number)]
+    [InlineData("->'obj'->>\r\n", "'key'", TokenKind.String)]
+    [InlineData("->>\n", "'e'", TokenKind.String)]
+    [InlineData("->>/* json */", "'it''s'", TokenKind.String)]
+    [InlineData("->>", "E'key'", TokenKind.String)]
+    [InlineData("->>", "U&'key'", TokenKind.String)]
+    [InlineData("#>>", "'{key}'", TokenKind.String)]
+    [InlineData("->", "'key'", TokenKind.String)]
+    public async Task JsonOperatorsKeepOperandAndFollowingPredicateSpans(string op, string operand, TokenKind kind)
+    {
+        string prefix = "SELECT (p.title" + op;
+        string sql = prefix + operand + ")::text FROM products p WHERE p.title = 'x'";
+        var result = await Analyze(sql);
+        Assert.Contains(result.Tokens, t => t.Kind == kind && t.Span == new TextSpan(prefix.Length, operand.Length));
+        var issue = Assert.Single(result.Diagnostics);
+        Assert.Equal(MissingKey, issue.Code);
+        Assert.Equal(new TextSpan(sql.LastIndexOf("title", StringComparison.Ordinal), 5), issue.Span);
+    }
+
+    [Fact]
+    public async Task ArrowsInQuotedNamesCommentsAndStringsStayInert()
+    {
+        const string sql = "SELECT 'x->>y', 1 FROM \"p->>e\" -->> 'ignored";
+        var result = await Analyze(sql, Catalog with { Tables = [Products with { Name = "p->>e" }] });
+        Assert.Empty(result.Diagnostics);
+        var literal = Assert.Single(result.Tokens, t => t.Kind == TokenKind.String);
+        Assert.Equal("'x->>y'", sql.Substring(literal.Span.Start, literal.Span.Length));
+        var comment = Assert.Single(result.Tokens, t => t.Kind == TokenKind.Comment);
+        Assert.Equal("-->> 'ignored", sql.Substring(comment.Span.Start, comment.Span.Length));
+    }
+
+    [Fact]
     public async Task ClosedEscapedLiteralsPreserveOffsetsAndSemanticChecks()
     {
         const string text = "SELECT E'first', 'value', U&'valid', 'menu&', 3 FROM absent -- note";

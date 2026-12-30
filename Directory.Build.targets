@@ -11,7 +11,7 @@
   </ItemGroup>
 
   <PropertyGroup Condition="'$(EditorKitBaselineDirectory)' != '' and '$(IsPackable)' == 'true'">
-    <PackageValidationBaselinePath>$(EditorKitBaselineDirectory)/$(MSBuildProjectName).$(EditorKitBaselineVersion).nupkg</PackageValidationBaselinePath>
+    <PackageValidationBaselinePath>$(EditorKitBaselineDirectory)/$(PackageId).$(EditorKitBaselineVersion).nupkg</PackageValidationBaselinePath>
   </PropertyGroup>
   <Target Name="CheckEditorKitBaseline" BeforeTargets="RunPackageValidation"
           Condition="'$(EditorKitBaselineDirectory)' != '' and '$(IsPackable)' == 'true'">

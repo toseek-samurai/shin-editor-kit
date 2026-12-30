@@ -4,6 +4,7 @@ Shin EditorKit **1.0.0-rc.5** is a [published prerelease](https://www.nuget.org/
 The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/52811031860)
 and [publication](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/52813617905)
 used the same candidate from revision `22cd59b`. [Install from NuGet](package.md) to use it.
+RC.6 is the next candidate, not a published version.
 Results for the
 [previous beta builds](beta.md) are not RC results. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
@@ -39,28 +40,22 @@ field still names HEAD. Never release such a build.
 
 ## API baseline
 
-For RC qualification compare **all nine libraries**, including WPF, to the
-unpublished RC.4 API. Prepare the reference set once from the frozen
-revision, separate from the candidate. In a local shell without CI variables:
+Compare **all nine libraries**, including WPF, against the actual signed
+RC.5 archives published on nuget.org. Run from a clean candidate checkout:
 
 ```sh
-git worktree add --detach artifacts/baseline-source 40dd9714188087f7ed35a8037dff75a3f77dd5021fc23a11d112417d1154bbc5
-cd artifacts/baseline-source
-dotnet run --project eng/Packages -c Release -- pack artifacts/baseline
-cd ../..
-dotnet run --project eng/Packages -c Release -- pack artifacts/rc.5 --baseline artifacts/baseline-source/artifacts/baseline --with-typescript
-dotnet run --project eng/Packages -c Release -- verify artifacts/rc.5 --with-typescript
+dotnet run --project eng/Packages -c Release -- pack artifacts/rc.6 --baseline artifacts/api-baseline --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/rc.6 --with-typescript
 ```
 
-The baseline directory must contain exactly the nine package/symbol pairs and
-their manifest. A matching version alone is insufficient. The tool checks
-the pinned Git revision, contents and checksums before passing local archive
-paths to SDK ApiCompat. No lookup by unpublished package ID is involved.
-RC.4 used the original `EditorKit.*` package IDs. Only that frozen baseline
-uses the old naming and gallery checks. The candidate uses `Shin.EditorKit.*`
-and preserves the original assembly and namespace names. See [upgrading](package.md#upgrading-from-rc4).
-The CI producer checks out the baseline separately and only uploads the RC set.
-The two revision pins in the workflow and packager must be reviewed together.
+`--baseline` names a cache separate from candidate output. The producer downloads
+missing archives from nuget.org and checks every file, including cached copies,
+against the [reviewed SHA-256 pins](../eng/Packages/ApiBaseline.cs). A mismatch
+or a different set of libraries stops packing. Do not refresh hashes on failure.
+When changing the baseline, verify all payloads against the corresponding release
+artifact (except the added gallery signature), then review the pins and version
+together. The SDK receives explicit `Shin.EditorKit.*` package paths; assembly
+names remain `EditorKit.*`. CI uploads only the new candidate and its symbols.
 
 The SDK checks backward compatibility, including parameter names. It does not guarantee source
 compatibility for every overload, binary binding in older hosts, or runtime
@@ -200,13 +195,9 @@ The ordinary sample hosts must not pick up the runtime.
 
 ## Stable readiness
 
-- Resolve the [PostgreSQL JSON operator issue](stage-5.md#validation-boundary).
-  Compare tight and spaced text keys, numeric operands, casts, newlines and
-  later parameter completion. Check spans against the original snapshot and
-  keep the unfinished-literal tests. Exercise the lexer in bounded processes.
-- Compare the next candidate to the first public package set, RC.5. The RC.4
-  baseline in CI predates the `Shin.` package prefix. Update the producer,
-  archive checks and MSBuild baseline paths together; keep the DLL names intact.
+- Run the [API baseline](#api-baseline) and repeat the [SQL checks](stage-5.md#validation-boundary)
+  with the installed candidate. Keep escaped literals, unfinished input, offsets
+  and later completions covered, including in a memory-limited process.
 - Recheck the final candidate in a clean consumer, complete the required
   [accessibility and display checks](stage-6.md#input-and-accessibility) and
   run the same release artifacts on all supported platforms.

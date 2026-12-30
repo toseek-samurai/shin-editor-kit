@@ -55,7 +55,7 @@ try
         if (Directory.Exists(feed) && Directory.EnumerateFileSystemEntries(feed).Any())
             throw new InvalidOperationException("Choose an empty output directory; candidates are never merged.");
 
-        string[] comparison = baseline is null ? [] : PackageSet.ApiBaseline(baseline);
+        string[] comparison = baseline is null ? [] : await ApiBaseline.PrepareAsync(baseline, PackageSet.Libraries);
         // Both solutions contain Core, Json and Avalonia. Only pack WPF from the Windows solution.
         var build = Directory.CreateTempSubdirectory("EditorKit-pack-");
         try

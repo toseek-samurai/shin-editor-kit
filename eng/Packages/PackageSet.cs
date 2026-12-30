@@ -6,8 +6,7 @@ using System.Xml.Linq;
 
 namespace EditorKit.Packaging;
 
-internal sealed class PackageSet(string directory, string version, string revision, bool includeRuntime,
-    bool legacyBaseline = false)
+internal sealed class PackageSet(string directory, string version, string revision, bool includeRuntime)
 {
     // Portable PDB Embedded Source record, ECMA-335 extension used by Roslyn.
     private static readonly Guid EmbeddedSource = new("0E8A571B-6926-466E-B4AD-8AB04611F5FE");
@@ -30,20 +29,9 @@ internal sealed class PackageSet(string directory, string version, string revisi
     public string Version => version;
     public bool IncludesRuntime => includeRuntime;
     public IEnumerable<string> Ids => includeRuntime ? Libraries.Append(TypeScriptAssets.Id) : Libraries;
-    private IEnumerable<string> Libraries => Dependencies.Keys.Select(PackageId);
-    private string PackageId(string assembly) => legacyBaseline ? assembly : "Shin." + assembly;
+    internal static IEnumerable<string> Libraries => Dependencies.Keys.Select(PackageId);
+    private static string PackageId(string assembly) => "Shin." + assembly;
     public string Archive(string id) => Path.Combine(directory, $"{id}.{version}.nupkg");
-
-    public static string[] ApiBaseline(string path)
-    {
-        const string previousVersion = "1.0.0-rc.4";
-        const string previousRevision = "40dd9714188087f7ed35a8037dff75a3f77dd5021fc23a11d112417d1154bbc5";
-        // Inspect the nine library pairs before giving their exact paths to ApiCompat.
-        // Never resolve an unpublished baseline by package name from a public feed.
-        new PackageSet(path, previousVersion, previousRevision, includeRuntime: false, legacyBaseline: true)
-            .Inspect(writeChecksums: false);
-        return [$"-p:EditorKitBaselineDirectory={path}", $"-p:EditorKitBaselineVersion={previousVersion}"];
-    }
 
     public void Inspect(bool writeChecksums)
     {
@@ -91,14 +79,12 @@ internal sealed class PackageSet(string directory, string version, string revisi
         var stem = $"lib/{tfm}/{assembly}";
         using var package = ZipFile.OpenRead(Archive(id));
         using var symbols = ZipFile.OpenRead(Path.ChangeExtension(Archive(id), ".snupkg"));
-        string[] icons = legacyBaseline ? [] : ["shin-editorkit.png"];
-        var metadata = CheckFiles(package, id, version, ["README.md", .. icons, stem + ".dll", stem + ".xml"]);
+        var metadata = CheckFiles(package, id, version, ["README.md", "shin-editorkit.png", stem + ".dll", stem + ".xml"]);
         CheckOrigin(metadata, id);
-        if (!legacyBaseline) CheckGallery(package, metadata, id, $"src/{assembly}");
+        CheckGallery(package, metadata, id, $"src/{assembly}");
         CheckOrigin(CheckFiles(symbols, id, version, [stem + ".pdb"]), id + ".snupkg");
         var ns = metadata.Name.Namespace;
         if (metadata.Element(ns + "license")?.Value != "Apache-2.0" ||
-            (legacyBaseline && metadata.Element(ns + "authors")?.Value != "EditorKit contributors") ||
             string.IsNullOrWhiteSpace(metadata.Element(ns + "description")?.Value) ||
             string.IsNullOrWhiteSpace(metadata.Element(ns + "tags")?.Value) ||
             metadata.Element(ns + "readme")?.Value != "README.md")

@@ -280,15 +280,20 @@ public static class SqlLanguage
             new(new() { Diagnostics = [new(default, message, DiagnosticSeverity.Information) { Code = code }] });
     }
 
-    // SqlParserCS 0.6.5 decodes E and U& escapes while tokenizing. Its decoder
-    // can read past EOF and advance locations twice. We need boundaries, never
-    // decoded values. Use its bounded, backslash-aware X literal reader instead.
-    // Preserve UTF-16 width and lines for both the lexer and the advisory AST.
+    // Both the token pass and the advisory parser use this same-width shadow.
+    // Neither needs decoded values or the return type of a JSON expression.
     private static string LexerInput(string text)
     {
         char[]? copy = null;
         for (int i = 1; i < text.Length; i++)
         {
+            // SqlParserCS 0.6.5 consumes one extra character after ->>. Use the
+            // two-character JSON operator and a separator, never the next operand.
+            if (text[i] == '>' && i >= 2 && text[i - 1] == '>' && text[i - 2] == '-')
+                (copy ??= text.ToCharArray())[i] = ' ';
+
+            // Its E and U& decoder can keep reading past EOF. The X reader
+            // handles backslash escapes without calling that decoder.
             if (text[i] != '\'') continue;
             if (text[i - 1] is 'E' or 'e')
                 (copy ??= text.ToCharArray())[i - 1] = 'X';

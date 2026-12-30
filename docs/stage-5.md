@@ -132,12 +132,16 @@ sealed class PricePolicy : ISqlValidator
 
 ### Validation boundary
 
-- **RC.5 known issue:** PostgreSQL JSON text extraction can lose the first
-  character after `->>` in the local lexer. For example, `SELECT doc->>'key' FROM sample`
-  can report `sql.literal` and suppress later completion; `doc->>0` can lose the
-  numeric token. A space after the operator avoids the problem in these examples.
-  The editor does not change the source. Do not use the local diagnostic as a
-  database validation result.
+- Starting with RC.6, PostgreSQL JSON text extraction keeps the entire operand
+  in both `doc->>'key'` and `doc->>0`. RC.5 could report a false `sql.literal`
+  and hide later completions. No change to stored SQL is needed.
+- The lexer, unfinished-token retry and advisory AST share the same private
+  input, preserving UTF-16 offsets and line breaks. SqlParserCS 0.6.5 advances
+  twice at the [long arrow](https://github.com/TylerBrinks/SqlParser-cs/blob/d95fb53f6bbee0a0aa6d8143a8cdd3e51d690fac/src/SqlParser/Tokenizer.cs#L655).
+  Use the syntax of `-> ` for those three positions; the adapter never infers
+  the type or value of the result. Keep the bounded reader for escaped literals:
+  the upstream decoder can continue reading at EOF. Do not feed the original
+  draft directly to a second parser. Validators receive the original snapshot.
 - For simple statements a tolerant token pass supports an outer SELECT, FROM/JOIN aliases, qualified columns, relation
   names and named parameters. Identifiers fold to lowercase when unquoted in PostgreSQL. ClickHouse
   uses case-sensitive catalog names. Completion never guesses between duplicate aliases or schemas.
