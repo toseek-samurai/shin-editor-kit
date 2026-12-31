@@ -92,7 +92,7 @@ function handle(r) {
   if (r.libraries) {
     service = project(r.libraries);
     if (process.argv[3]) nativeCheck = (text,returns) => {
-      nativeCheck = nativeChecker(process.argv[3], r.libraries);
+      nativeCheck = nativeChecker(process.argv[3], r.libraries, file);
       return nativeCheck(text,returns);
     };
     return true;

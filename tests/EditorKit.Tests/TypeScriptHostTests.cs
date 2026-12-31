@@ -63,7 +63,8 @@ public sealed partial class TypeScriptOutputTests
         using var service = new TypeScriptLanguageService(() => Create());
         var language = service.CreateFunctionBody(new([]));
         const string prefix = "const label = '\U0001F600';\r\n\tconst a = '\U0001F600';\u2028const ";
-        foreach (var value in new[] { "1", "'ok'", "false", "'ok'" })
+        // Start clean, then change the type without changing the document length.
+        foreach (var value in new[] { "'ok'", "true", "'ok'", "1", "'ok'", "false", "'ok'" })
         {
             var source = new EditorDocument(prefix + "value: string = " + value + ";").Snapshot;
             var result = await language.Analyzer!.AnalyzeAsync(source, Token);

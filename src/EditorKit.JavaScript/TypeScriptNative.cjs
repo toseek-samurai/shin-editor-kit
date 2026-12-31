@@ -1,14 +1,15 @@
 // The SDK supplies absolute verified paths, never a project or a system installation.
 // Ordinary custom TypeScriptOutputProvider instances use their own language service.
-function nativeChecker(exe, libraries) {
+function nativeChecker(exe, libraries, src) {
   const root = path.resolve(path.dirname(process.argv[1]), "../ts7");
   const api7 = require(path.join(root, "dist/api/sync/api.js"));
   const {createFileSystem,createFileSystemLayer} = require(path.join(root, "dist/api/fs.js"));
   const api = new api7.API({tsserverPath:exe,useCaseSensitiveFileNames:true,runExternalCode:false});
-  const src = path.resolve("body.ts");
+  // Use the same virtual paths as the language service. On Windows, resolving
+  // the body against CWD can leave the old snapshot keyed by a different drive case.
   const roots = [src];
   const files = Object.entries(libraries).map(([name,data]) => {
-    const file = path.resolve(name);
+    const file = "/" + name;
     roots.push(file);
     return [file,data];
   });
