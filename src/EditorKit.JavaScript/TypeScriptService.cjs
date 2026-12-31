@@ -29,24 +29,39 @@ function project(libraries) {
 function schemaTypes(options) {
   const identifier = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/;
   const aliases = new Set(Object.keys(options.schemas));
+  // A generic tuple avoids repeating the element text exponentially on nested arrays.
+  let tuple = "__editorNonEmpty";
+  while (aliases.has(tuple)) tuple += "_";
+  let usesTuple = false;
   let budget = 4096;
   function convert(schema, depth = 0) {
     if (--budget < 0 || depth > 24 || !schema || typeof schema !== "object") return "unknown";
+    const type = shape(schema, depth);
+    return schema.nullable === true ? type + " | null" : type;
+  }
+  function shape(schema, depth) {
     const inner = value => convert(value, depth + 1);
     const ref = schema.$ref;
     if (typeof ref === "string" && ref.startsWith("#/$defs/")) {
       const key = ref.slice(8);
       return aliases.has(key) && identifier.test(key) ? key : "unknown";
     }
-    if (Array.isArray(schema.enum) && schema.enum.length && schema.enum.length <= 256 &&
+    if (Object.hasOwn(schema, "const") && (schema.const === null || ["string","number","boolean"].includes(typeof schema.const)))
+      return JSON.stringify(schema.const);
+    if (schema.type !== "array" && Array.isArray(schema.enum) && schema.enum.length && schema.enum.length <= 256 &&
         schema.enum.every(x => x === null || ["string","number","boolean"].includes(typeof x)))
       return schema.enum.map(x => JSON.stringify(x)).join(" | ");
     if (Array.isArray(schema.anyOf) && schema.anyOf.length) return schema.anyOf.map(inner).join(" | ");
-    if (Array.isArray(schema.type)) return schema.type.map(type => inner({...schema, type})).join(" | ");
+    if (Array.isArray(schema.oneOf) && schema.oneOf.length) return schema.oneOf.map(inner).join(" | ");
+    if (Array.isArray(schema.type)) return schema.type.map(type => inner({...schema, type, nullable:false})).join(" | ");
     switch (schema.type) {
       case "integer": return "number";
       case "number": case "boolean": case "string": case "null": return schema.type;
-      case "array": return "Array<" + inner(schema.items) + ">";
+      case "array": {
+        const nonEmpty = Number.isInteger(schema.minItems) && schema.minItems > 0;
+        usesTuple ||= nonEmpty;
+        return (nonEmpty ? tuple : "Array") + "<" + inner(schema.items) + ">";
+      }
       case "object": {
         const required = new Set(Array.isArray(schema.required) ? schema.required : []);
         const fields = Object.entries(schema.properties ?? {}).map(([key, child]) =>
@@ -65,7 +80,8 @@ function schemaTypes(options) {
     const type = "type " + parts.at(-1) + " = " + convert(schema) + ";";
     lines.push(parts.length === 1 ? type : "declare namespace " + parts[0] + " { " + type + " }");
   }
-  return lines.join("\n");
+  if (usesTuple) lines.unshift("type " + tuple + "<T> = [T, ...T[]];");
+  return { text: lines.join("\n"), helper: usesTuple ? tuple : null };
 }
 
 const kinds = { "comment":4, "string":1, "number":2, "keyword":3,
@@ -77,7 +93,7 @@ function handle(r) {
   const opt = r.options;
   const types = schemaTypes(opt);
   const returnType = opt.output && r.op !== "infer" ? ": Promise<" + opt.output + (opt.allowVoid ? " | void" : "") + ">" : "";
-  const prefix = "export {};\n" + types + "\n" + declarations(r, globals) +
+  const prefix = "export {};\n" + types.text + "\n" + declarations(r, globals) +
     "\nasync function __editorBody()" + returnType + " {\n";
   const text = prefix + r.source + "\n}";
   if (text.length > 2000000) throw Error();
@@ -95,6 +111,7 @@ function handle(r) {
     const before = /[\p{L}\p{N}_$]*$/u.exec(text.slice(start, at))[0];
     const after = /^[\p{L}\p{N}_$]*/u.exec(text.slice(at,end))[0];
     return (info?.entries ?? []).filter(e => !e.source && e.name !== "__editorBody" &&
+      e.name !== types.helper &&
       e.name.toLowerCase().startsWith(before.toLowerCase())).slice(0,160).map(e => {
         const replacement = e.replacementSpan ?? info.optionalReplacementSpan;
         return [e.name,e.kind,...(inside(replacement) ? span(replacement) :

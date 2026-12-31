@@ -1,7 +1,7 @@
 # TypeScript function bodies
 
 Use matching **Shin.EditorKit.JavaScript** and **Shin.EditorKit.TypeScript.Runtime**
-packages from the RC.8 candidate. A JavaScript-only document does not require this worker.
+packages. A JavaScript-only document does not require this worker.
 This provider targets async script bodies, not a tsconfig project or a Node REPL.
 
 ```csharp
@@ -32,6 +32,24 @@ language change, replace its language when declarations change and discard
 outstanding results for the old context. Cast the analyzer to `TypeScriptBody`
 for async static call discovery and explicit output inference. Never automatically
 apply inferred schemas.
+
+## Host contracts in RC.9
+
+Set `JavaScriptParameter.SchemaType` to a key in `TypeScriptBodyOptions.Schemas`
+to check a complete argument, including its root, arrays, optional keys and
+literal unions. If no schema matches, the existing field list still applies.
+For example, `new JavaScriptParameter("item", []) { SchemaType = "Request" }`
+uses the same named schema as the input above. Type names are not raw TypeScript.
+
+For homogeneous arrays, a positive integer `minItems` guarantees the first
+element under checked indexing. It does not require a tuple of the full length:
+runtime validation still owns the exact lower bound. An ordinary array still
+requires a check. Hosts that actually provide a narrowing helper can supply a
+trusted ambient declaration, such as
+`declare function hasRows<T>(rows: T[]): rows is [T, ...T[]];`, via
+`TypeScriptRuntime.CreateProvider`. Scope that provider to those editors.
+The declaration never creates a runtime function. Never take declarations
+from user input or an external schema.
 
 The type projection understands scalar and object schemas, required fields,
 arrays, enum values, unions and named local references. It is not JSON validation.

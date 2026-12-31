@@ -1,9 +1,9 @@
 # Shin EditorKit package verification and release checklist
 
-Shin EditorKit **1.0.0-rc.7** is a [published prerelease](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.7).
-The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/52850913304)
-built the RC.7 candidate from revision `2950ffb`. [Install from NuGet](package.md) to use it.
-RC.8 adds [TypeScript authoring](typescript.md) and is not published yet.
+Shin EditorKit **1.0.0-rc.8** is a [published prerelease](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.8).
+The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/52881399789)
+built the RC.8 candidate from revision `65a23b6`. [Install from NuGet](package.md) to use it.
+RC.9 extends [TypeScript authoring](typescript.md) and is not published yet.
 Results for the
 [previous beta builds](beta.md) are not RC results. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
@@ -40,11 +40,11 @@ field still names HEAD. Never release such a build.
 ## API baseline
 
 Compare **all nine libraries**, including WPF, against the actual signed
-RC.7 archives published on nuget.org. Run from a clean candidate checkout:
+RC.8 archives published on nuget.org. Run from a clean candidate checkout:
 
 ```sh
-dotnet run --project eng/Packages -c Release -- pack artifacts/rc.8 --baseline artifacts/api-baseline --with-typescript
-dotnet run --project eng/Packages -c Release -- verify artifacts/rc.8 --with-typescript
+dotnet run --project eng/Packages -c Release -- pack artifacts/rc.9 --baseline artifacts/api-baseline --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/rc.9 --with-typescript
 ```
 
 `--baseline` names a cache separate from candidate output. The producer downloads

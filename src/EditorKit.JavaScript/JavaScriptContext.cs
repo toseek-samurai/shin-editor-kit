@@ -67,6 +67,10 @@ public sealed record JavaScriptMember(string Path, string Type, string? Descript
 public sealed record JavaScriptParameter(string Name, ImmutableArray<JavaScriptMember> Fields,
     bool Optional = false, string? InitialValue = null)
 {
+    /// <summary>Optional named schema in TypeScriptBodyOptions.Schemas for the complete argument.
+    /// Fields remain available to JavaScript and to hosts without a matching schema.</summary>
+    public string? SchemaType { get; init; }
+
     internal string Display
     {
         get

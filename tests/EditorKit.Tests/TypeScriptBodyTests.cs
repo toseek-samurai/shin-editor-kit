@@ -6,6 +6,52 @@ namespace EditorKit.Tests;
 
 public sealed partial class TypeScriptOutputTests
 {
+    [Fact(Skip = Optional, SkipUnless = nameof(Configured))]
+    public async Task NamedArgumentsRespectNonEmptyArraysNullableElementsAndGuardScope()
+    {
+        var trusted = new Dictionary<string, string>
+        {
+            ["guard.d.ts"] = "declare function hasRows<T>(rows: T[]): rows is [T, ...T[]];"
+        };
+        using var service = new TypeScriptLanguageService(() => Create(trusted));
+        var options = new TypeScriptBodyOptions
+        {
+            Schemas = new Dictionary<string, JsonElement>
+            {
+                ["Input"] = JsonElement.Parse("""
+                    {"type":"object","required":["ids","names","labels"],"properties":{
+                      "ids":{"type":"array","minItems":3,"items":{"type":"integer"}},
+                      "names":{"type":"array","minItems":0,"items":{"type":"string"}},
+                      "labels":{"type":"array","minItems":1,"items":{"type":"string","nullable":true}}
+                    }}
+                    """),
+                ["Api.Codes"] = JsonElement.Parse("""
+                    {"type":"array","minItems":1,"items":{"type":"string","enum":["A","B"]}}
+                    """)
+            }
+        };
+        var language = service.CreateFunctionBody(new([new("input","Input")],
+            [new("api.run","void",[new("codes",[]) { SchemaType = "Api.Codes" }],[])]), options);
+        async Task<LanguageAnalysis> Check(string code) =>
+            await language.Analyzer!.AnalyzeAsync(new EditorDocument(code).Snapshot, Token);
+        var valid = await Check("""
+            if (!hasRows(input.names)) return;
+            input.names[0].trim();
+            input.ids[0].toFixed();
+            input.labels[0]?.trim();
+            api.run(["A","B"]);
+            """);
+        Assert.Empty(valid.Diagnostics);
+        foreach (var code in new[] { "api.run([]);", "api.run(['C']);", "input.names[0].trim();",
+            "input.ids[1].toFixed();", "input.labels[0].trim();" })
+            Assert.Contains((await Check(code)).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        using var isolated = new TypeScriptLanguageService(() => Create());
+        var other = isolated.CreateFunctionBody(new([]));
+        var missing = await other.Analyzer!.AnalyzeAsync(new EditorDocument("hasRows([]);").Snapshot, Token);
+        Assert.Contains(missing.Diagnostics, d => d.Code == "TS2304");
+    }
+
     private static EditorLanguage Typed(TypeScriptLanguageService service)
     {
         var types = new Dictionary<string,JsonElement>

@@ -38,6 +38,7 @@ function declarations({ members, functions, options }, globals) {
     here.async = fn.IsAsync;
     if (fn.parameters) here.parameters = fn.parameters.map((p,i) => {
       const arg = node();
+      if (options && p.schemaType && Object.hasOwn(options.schemas, p.schemaType)) arg.kind = p.schemaType;
       for (const field of p.fields) add(arg,field);
       return "arg" + i + (p.optional ? "?" : "") + ": " + render(arg);
     });

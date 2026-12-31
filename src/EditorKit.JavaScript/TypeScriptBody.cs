@@ -56,7 +56,8 @@ public sealed class TypeScriptBody : ILanguageAnalyzer, ICompletionProvider, ISi
             functions = context.DeclaredFunctions().Select(f => new
             {
                 f.Path, f.ReturnType, f.IsAsync, results = f.Results.Select(Field),
-                parameters = f.Parameters.Select(p => new { optional = p.Optional, fields = p.Fields.Select(Field) })
+                parameters = f.Parameters.Select(p => new { optional = p.Optional, schemaType = p.SchemaType,
+                    fields = p.Fields.Select(Field) })
             })
         }), token);
     }
