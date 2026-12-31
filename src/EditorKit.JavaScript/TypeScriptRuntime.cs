@@ -19,7 +19,8 @@ public static class TypeScriptRuntime
         string root = Path.Combine(AppContext.BaseDirectory, "EditorKit-TypeScript");
         string common = Path.Combine(root, "common");
         string node = OperatingSystem.IsWindows() ? "node.exe" : "node";
-        RuntimePayload.Check(rid, RuntimePayload.Fingerprint(new[] { node, "Node-LICENSE.txt" }
+        string native = OperatingSystem.IsWindows() ? "tsc.exe" : "tsc";
+        RuntimePayload.Check(rid, RuntimePayload.Fingerprint(new[] { node, "Node-LICENSE.txt", native, "lib.d.ts", "tsc-LICENSE.txt", "tsc-NOTICE.txt" }
             .Select(file => (file, (Func<Stream>)(() => File.OpenRead(Path.Combine(root, file)))))));
         RuntimePayload.Check("common", RuntimePayload.Fingerprint(common));
 
@@ -37,6 +38,7 @@ public static class TypeScriptRuntime
             foreach (string file in Directory.EnumerateFiles(Path.Combine(modules, package), "*.d.ts", SearchOption.AllDirectories))
                 types.Add("node_modules/" + Path.GetRelativePath(modules, file).Replace('\\', '/'), File.ReadAllText(file));
         }
-        return new(Path.Combine(root, node), Path.Combine(common, "lib", "typescript.js"), types);
+        return new(Path.Combine(root, node), Path.Combine(common, "lib", "typescript.js"), types)
+            { NativeCompiler = Path.Combine(root, native) };
     }
 }

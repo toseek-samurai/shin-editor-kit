@@ -12,10 +12,10 @@ internal static class RuntimePayload
     {
         string expected = directory switch
         {
-            "osx-arm64" => "00009abc86306be56e75f49c92f0e121e4870cd8a57339fef2b341608680c2a3",
-            "linux-x64" => "3360f333047e3c04a5dd5c6ece2452cc937ae661996390cdce3a6db5527da368",
-            "win-x64" => "30373d5954db9d8bafcaabb221c0b69a5291d93553dd5c37beacc7e7293c8fbd",
-            "common" => "f60d7ac0801ba187a8c91fc3e3b825a4bf606925a5e01d7eb11204243c10f9ca",
+            "osx-arm64" => "dc316f54eb49629e50a02d173706df298992e6c41c7b36681d73076411942068",
+            "linux-x64" => "cdb9dbebbf2dd59f43d523e174bbab6d1ca5c15ecb5e32656427ad7996db3280",
+            "win-x64" => "dfb4cd0f83f07c24cf3640591f27940860cd9b41d3dac9c7c0b0136470585c62",
+            "common" => "1bd971e865f096bb75e7d876747b9350f55f3b31c120c83a63253edb4705932d",
             _ => throw new InvalidDataException("Unknown runtime payload.")
         };
         if (fingerprint != expected)

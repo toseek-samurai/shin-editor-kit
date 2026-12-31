@@ -2,7 +2,7 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <Title>Shin EditorKit: TypeScript Runtime</Title>
-    <Description>Optional app-local Node.js and TypeScript assets for JavaScript return type inference. Supports osx-arm64, win-x64 and linux-x64.</Description>
+    <Description>App-local TypeScript 7 checker, editor services and JavaScript return type inference. Supports osx-arm64, win-x64 and linux-x64.</Description>
     <PackageTags>$(PackageTags);nodejs;typescript;javascript</PackageTags>
     <PackageLicenseExpression></PackageLicenseExpression>
     <PackageLicenseFile>THIRD-PARTY-NOTICES.txt</PackageLicenseFile>

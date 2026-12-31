@@ -6,7 +6,7 @@ const args = { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext,
   exactOptionalPropertyTypes: true, erasableSyntaxOnly: true, skipLibCheck: true, noEmit: true };
 const file = "/body.ts";
 const snapshots = new Map();
-let globals, service, current, version = 0;
+let globals, service, current, nativeCheck, version = 0;
 function project(libraries) {
   const { read, host, names } = virtualFiles(libraries, args);
   globals = names;
@@ -89,7 +89,14 @@ const kinds = { "comment":4, "string":1, "number":2, "keyword":3,
   "type parameter name":6, "type alias name":6, "parameter name":7, "bigint":2,
   "regular expression":1 };
 function handle(r) {
-  if (r.libraries) { service = project(r.libraries); return true; }
+  if (r.libraries) {
+    service = project(r.libraries);
+    if (process.argv[3]) nativeCheck = (text,returns) => {
+      nativeCheck = nativeChecker(process.argv[3], r.libraries);
+      return nativeCheck(text,returns);
+    };
+    return true;
+  }
   const opt = r.options;
   const types = schemaTypes(opt);
   const returnType = opt.output && r.op !== "infer" ? ": Promise<" + opt.output + (opt.allowVoid ? " | void" : "") + ">" : "";
@@ -140,10 +147,12 @@ function handle(r) {
   const checker = program.getTypeChecker();
   const fn = unit.statements.find(s => ts.isFunctionDeclaration(s) && s.name?.text === "__editorBody");
   const issues = [], calls = [];
-  function issue(node, message) {
-    issues.push({start:node.getStart(unit),length:node.getWidth(unit),messageText:message,code:0});
+  function issue(node, message, code=0) {
+    issues.push({start:node.getStart(unit),length:node.getWidth(unit),messageText:message,code});
   }
+  const inspect = opt.rules && hostRules(opt.rules,unit,checker,start,issue);
   function visit(n) {
+    if (inspect && !ts.isTypeNode(n)) inspect(n);
     if (ts.isCallExpression(n)) {
       let root = n.expression;
       while (ts.isPropertyAccessExpression(root)) root = root.expression;
@@ -157,7 +166,7 @@ function handle(r) {
         || n.kind === ts.SyntaxKind.ImportKeyword || ts.isDecorator(n) || ts.isEnumDeclaration(n)
         || ts.isModuleDeclaration(n) || n.kind === ts.SyntaxKind.DeclareKeyword))
       issue(n, "Not available in this script host.");
-    ts.forEachChild(n,visit);
+    if (!ts.isTypeNode(n)) ts.forEachChild(n,visit);
   }
   if (fn?.body) visit(fn.body);
   if (r.op === "calls") return calls;
@@ -190,7 +199,10 @@ function handle(r) {
   }
   if (missing && !syntax.length)
     issues.push({start:fn?.end ?? start,length:1,messageText:"Expected a function body.",code:0});
-  const diagnostics = [...syntax,...issues,...service.getSemanticDiagnostics(file)]
+  const checked = nativeCheck ? nativeCheck(text,args.noImplicitReturns) :
+    [...syntax,...service.getSemanticDiagnostics(file)];
+  const occupied = new Set(issues.map(i=>i.start));
+  const diagnostics = [...issues,...checked.filter(d=>!occupied.has(d.start))]
     .filter(d => d.start >= start || d.start >= prefix.lastIndexOf("async function"))
     .slice(0,80).map(d => {
       const a = Math.max(start,Math.min(end,d.start));

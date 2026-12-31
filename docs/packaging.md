@@ -1,9 +1,9 @@
 # Shin EditorKit package verification and release checklist
 
-Shin EditorKit **1.0.0-rc.8** is a [published prerelease](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.8).
-The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/52881399789)
-built the RC.8 candidate from revision `65a23b6`. [Install from NuGet](package.md) to use it.
-RC.9 extends [TypeScript authoring](typescript.md) and is not published yet.
+Shin EditorKit **1.0.0-rc.9** is a [published prerelease](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.9).
+The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/52981476932)
+built the RC.9 candidate from revision `2791ada`. [Install from NuGet](package.md) to use it.
+RC.10 extends [TypeScript authoring](typescript.md) and is not published yet.
 Results for the
 [previous beta builds](beta.md) are not RC results. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
@@ -40,11 +40,11 @@ field still names HEAD. Never release such a build.
 ## API baseline
 
 Compare **all nine libraries**, including WPF, against the actual signed
-RC.8 archives published on nuget.org. Run from a clean candidate checkout:
+RC.9 archives published on nuget.org. Run from a clean candidate checkout:
 
 ```sh
-dotnet run --project eng/Packages -c Release -- pack artifacts/rc.9 --baseline artifacts/api-baseline --with-typescript
-dotnet run --project eng/Packages -c Release -- verify artifacts/rc.9 --with-typescript
+dotnet run --project eng/Packages -c Release -- pack artifacts/rc.10 --baseline artifacts/api-baseline --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/rc.10 --with-typescript
 ```
 
 `--baseline` names a cache separate from candidate output. The producer downloads
@@ -80,16 +80,16 @@ archives. The first command is a preflight; packing also verifies the inputs.
 Both reuse the ignored `artifacts/verified-inputs` cache and recheck every
 digest. Missing inputs require network access; a bad digest stops the build.
 Review the pinned [Node.js 24.24.0 checksums](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)
-and npm SHA-512 integrity values for [TypeScript 5.9.3](https://registry.npmjs.org/typescript/5.9.3),
+and npm SHA-512 integrity values for [TypeScript 7.1.2](https://registry.npmjs.org/typescript/7.1.2), its native RID packages, [TypeScript 5.9.3](https://registry.npmjs.org/typescript/5.9.3),
 [@types/lodash 4.17.28](https://registry.npmjs.org/@types%2flodash/4.17.28)
 and [Day.js 1.11.23](https://registry.npmjs.org/dayjs/1.11.23) on updates.
 Review the selected files and [payload fingerprints](../src/EditorKit.JavaScript/RuntimePayload.cs)
-separately. The pack includes Node, typescript.js, ECMAScript declarations,
+separately. The pack includes Node, native tsc, the TypeScript 7 API, typescript.js, ECMAScript declarations,
 selected library types and upstream notices, not npm, npx, the CLI or vendor
 JavaScript implementations. The runtime has no library DLL or symbol package.
 
 The [transitive targets](../eng/TypeScriptRuntime/Shin.EditorKit.TypeScript.Runtime.targets)
-copy common files and one native executable to `EditorKit-TypeScript/` beside
+copy common files and one native Node/tsc pair to `EditorKit-TypeScript/` beside
 the final host. The RID is the publish/build target, otherwise the SDK host:
 `osx-arm64`, `linux-x64` (glibc) or `win-x64`. Other targets must omit this
 package. Ship this directory intact, even for single-file apps. Preserve Unix
@@ -101,10 +101,11 @@ On macOS preserve the upstream Node signature. The installed factory accepts
 the same bytes as the producer, including the license file. Do not force a
 recursive re-sign of the bundle or add a toolchain-specific fingerprint.
 The [probe](../eng/Packages/Consumers.cs) keeps the app host in `Contents/MacOS`,
-Node in `Contents/Helpers` and managed files and declarations in `Contents/Resources`.
+Node and tsc in `Contents/Helpers` and managed files and declarations in `Contents/Resources`.
 Relative links within the bundle retain the published paths. The host signs
 the outer bundle, verifies it with `codesign --verify --deep --strict` and
-compares Node with the published executable before running inference.
+compares both binaries with their published bytes. Link `Contents/Helpers/lib.d.ts` to
+`../Resources/EditorKit-TypeScript/lib.d.ts`: native tsc looks next to its real executable.
 See [Apple TN2206](https://developer.apple.com/library/archive/technotes/tn2206/_index.html)
 on nested code and resource placement. This probe uses an ad hoc identity;
 it does not qualify Developer ID signing or notarization.

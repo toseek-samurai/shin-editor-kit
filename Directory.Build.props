@@ -6,7 +6,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsPackable>false</IsPackable>
     <VersionPrefix>1.0.0</VersionPrefix>
-    <VersionSuffix>rc.9</VersionSuffix>
+    <VersionSuffix>rc.10</VersionSuffix>
     <Authors>Shin EditorKit contributors</Authors>
     <RepositoryUrl>https://github.com/toseek-samurai/shin-editor-kit</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

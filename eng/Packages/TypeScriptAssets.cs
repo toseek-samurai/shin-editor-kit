@@ -13,6 +13,7 @@ internal static class TypeScriptAssets
     public const string Id = "Shin.EditorKit.TypeScript.Runtime";
     public const string Node = "24.24.0";
     public const string Compiler = "5.9.3";
+    public const string Native = "7.1.2";
     public const string Target = $"eng/TypeScriptRuntime/{Id}.targets";
     private static string[] Platforms => RuntimePayload.Platforms;
 
@@ -41,6 +42,7 @@ internal static class TypeScriptAssets
             });
         }
 
+        await NativeCompilerAsync(root);
         var compiler = await FetchAsync($"https://registry.npmjs.org/typescript/-/typescript-{Compiler}.tgz",
             Convert.FromBase64String("jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw=="));
         Extract(compiler, root, name => name switch
@@ -73,6 +75,52 @@ internal static class TypeScriptAssets
         });
     }
 
+    private static async Task NativeCompilerAsync(string root)
+    {
+        var api = await FetchAsync($"https://registry.npmjs.org/typescript/-/typescript-{Native}.tgz",
+            Convert.FromBase64String("cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog=="));
+        Extract(api, root, name => name switch
+        {
+            "package/LICENSE" => "common/notices/ts7-LICENSE.txt",
+            "package/NOTICE.txt" => "common/notices/ts7-NOTICE.txt",
+            "package/vendor/vscode-jsonrpc/License.txt" => "common/notices/jsonrpc-LICENSE.txt",
+            "package/package.json" or "package/lib/getExePath.js" or "package/lib/version.cjs" or
+            "package/vendor/vscode-jsonrpc/package.json" => "common/ts7/" + name[8..],
+            _ when name.EndsWith(".js", StringComparison.Ordinal) &&
+                (name.StartsWith("package/dist/", StringComparison.Ordinal) ||
+                 name.StartsWith("package/enums/", StringComparison.Ordinal) ||
+                 name.StartsWith("package/vendor/vscode-jsonrpc/", StringComparison.Ordinal)) =>
+                "common/ts7/" + name[8..],
+            _ => null
+        });
+
+        (string Rid, string Package, string Digest)[] inputs =
+        [
+            ("osx-arm64", "darwin-arm64", "ROVgh8dtipoZEPF/9iT0KXjmSYYqEvJkE0lZ04hCOXuJM7aaZk/cqorkjTTxTg5flNNmgTkinIMKLso7xsqQAA=="),
+            ("linux-x64", "linux-x64", "LSv/JtN5OWFCbptROBUlqgGaYF1f7oF8jDCvrZiGIUQJZZEfCWI6QPVzV3L/o8at0PavPSzrjVhfUPdpJvg0cg=="),
+            ("win-x64", "win32-x64", "SNVdGaIOq1Ju3DwgbFp6ZgO3mLjR2Glav8VZkTVcfl3yrVVnU5XXKHLHzSNuuQzh/eB72A/+ekqeJ3vr8ofvgQ==")
+        ];
+        foreach (var (rid, platform, digest) in inputs)
+        {
+            string name = $"typescript-{platform}";
+            var file = await FetchAsync($"https://registry.npmjs.org/@typescript/{name}/-/{name}-{Native}.tgz",
+                Convert.FromBase64String(digest));
+            string binary = rid == "win-x64" ? "tsc.exe" : "tsc";
+            Extract(file, root, entry => entry switch
+            {
+                "package/LICENSE" => $"{rid}/tsc-LICENSE.txt",
+                "package/NOTICE.txt" => $"{rid}/tsc-NOTICE.txt",
+                // tsc checks for its bundled root before accepting an API session.
+                "package/lib/lib.d.ts" => $"{rid}/lib.d.ts",
+                _ when entry == "package/lib/" + binary => $"{rid}/{binary}",
+                // The standard declarations are platform independent. Keep one verified copy.
+                _ when rid == "osx-arm64" && entry.StartsWith("package/lib/", StringComparison.Ordinal)
+                    && IsLibrary(entry[12..]) => "common/ts7/lib/" + entry[12..],
+                _ => null
+            });
+        }
+    }
+
     public static async Task StageAsync(string stage)
     {
         string root = Path.Combine(stage, "tools");
@@ -84,11 +132,13 @@ internal static class TypeScriptAssets
         {
             $"Node.js {Node}: https://nodejs.org/dist/v{Node}/",
             $"TypeScript {Compiler}: https://registry.npmjs.org/typescript",
+            $"TypeScript {Native} compiler and API: https://registry.npmjs.org/typescript",
             "@types/lodash 4.17.28: https://registry.npmjs.org/@types/lodash",
             "Day.js 1.11.23 (types): https://registry.npmjs.org/dayjs"
         };
         var contents = Directory.GetFiles(Path.Combine(root, "common", "notices"))
             .Concat(Platforms.Select(rid => Path.Combine(root, rid, "Node-LICENSE.txt")))
+            .Concat(Platforms.SelectMany(rid => Directory.GetFiles(Path.Combine(root, rid), "tsc-*.txt")))
             .Order(StringComparer.Ordinal).Select(File.ReadAllText).Distinct(StringComparer.Ordinal);
         File.WriteAllText(Path.Combine(stage, "THIRD-PARTY-NOTICES.txt"), string.Join('\n', notices) + "\n\n" +
             string.Join("\n\n", contents));

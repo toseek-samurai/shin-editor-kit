@@ -9,16 +9,20 @@ if (args is ["verify-runtime-inputs"] && File.Exists("EditorKit.slnx"))
     try
     {
         await TypeScriptAssets.PrepareAsync(temp.FullName);
-        foreach (var directory in RuntimePayload.Platforms.Append("common"))
-        {
-            var path = Path.Combine(temp.FullName, directory);
-            string hash = RuntimePayload.Fingerprint(path);
-            Console.WriteLine($"{directory}: {hash}");
-            RuntimePayload.Check(directory, hash);
-        }
+        var folders = RuntimePayload.Platforms.Append("common").ToDictionary(name => name,
+            name => RuntimePayload.Fingerprint(Path.Combine(temp.FullName, name)));
+        foreach (var (directory, hash) in folders) Console.WriteLine($"{directory}: {hash}");
+        foreach (var (directory, hash) in folders) RuntimePayload.Check(directory, hash);
         return 0;
     }
     finally { temp.Delete(true); }
+}
+
+if (args is ["stage-runtime", var destination] && File.Exists("EditorKit.slnx"))
+{
+    if (Directory.Exists(destination)) throw new InvalidOperationException("Use a new runtime stage directory.");
+    await TypeScriptAssets.StageAsync(Path.GetFullPath(destination));
+    return 0;
 }
 
 var includeRuntime = args.LastOrDefault() == "--with-typescript";

@@ -27,6 +27,8 @@ function declarations({ members, functions, options }, globals) {
     let here = at(parent, field.Path);
     if (field.Key != null) here = child(here, field.Key);
     here.kind = field.Type;
+    if (options && field.AmbientType && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(field.AmbientType) &&
+        globals.has(field.AmbientType)) here.ambient = field.AmbientType;
     here.additional = field.AdditionalProperties;
     here.optional = !field.Required && field.Type !== "namespace";
   }
@@ -46,6 +48,7 @@ function declarations({ members, functions, options }, globals) {
   }
   function render(shape, depth = 0) {
     if (depth > 48) return "unknown";
+    if (shape.ambient) return shape.ambient;
     const nested = item => render(item, depth + 1);
     if (shape.reply) {
       const result = nested(shape.reply);

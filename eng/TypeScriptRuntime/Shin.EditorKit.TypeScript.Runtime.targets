@@ -27,9 +27,9 @@
 
   <!-- NuGet extraction does not guarantee that an executable retains its mode. -->
   <Target Name="EditorKitBuildNodeMode" AfterTargets="Build" Condition="'$(_EditorKitRid)' != '' And '$(_EditorKitRid)' != 'win-x64' And '$(OS)' != 'Windows_NT'">
-    <Exec WorkingDirectory="$(TargetDir)" Command="chmod 755 EditorKit-TypeScript/node" />
+    <Exec WorkingDirectory="$(TargetDir)" Command="chmod 755 EditorKit-TypeScript/node EditorKit-TypeScript/tsc" />
   </Target>
   <Target Name="EditorKitPublishNodeMode" AfterTargets="Publish" Condition="'$(_EditorKitRid)' != '' And '$(_EditorKitRid)' != 'win-x64' And '$(OS)' != 'Windows_NT'">
-    <Exec WorkingDirectory="$(PublishDir)" Command="chmod 755 EditorKit-TypeScript/node" />
+    <Exec WorkingDirectory="$(PublishDir)" Command="chmod 755 EditorKit-TypeScript/node EditorKit-TypeScript/tsc" />
   </Target>
 </Project>

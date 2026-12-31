@@ -20,6 +20,36 @@ public sealed record TypeScriptBodyOptions
     /// <summary>Report imports, ambient declarations, decorators, enums and suppressed diagnostics.
     /// Advisory only. A host must enforce its own execution policy independently.</summary>
     public bool Restricted { get; init; }
+
+    /// <summary>Optional, host-defined static diagnostics. Not an execution sandbox.</summary>
+    public TypeScriptHostRules? HostRules { get; init; }
+}
+
+/// <summary>Advisory checks on value expressions in an embedded script. Names are case sensitive.</summary>
+public sealed record TypeScriptHostRules
+{
+    /// <summary>Unavailable value identifiers, including local bindings but not type or property names.</summary>
+    public ImmutableArray<string> ReservedIdentifiers { get; init; } = [];
+    /// <summary>Unavailable properties on any object, including literal bracket access.</summary>
+    public ImmutableArray<string> ForbiddenProperties { get; init; } = [];
+    /// <summary>Unavailable properties of unshadowed globals, for example Object.defineProperty.</summary>
+    public ImmutableArray<string> ForbiddenPaths { get; init; } = [];
+    /// <summary>Each listed global root may only be used in the listed direct calls.
+    /// An asterisk matches one identifier segment. Local bindings are not host objects.</summary>
+    public ImmutableArray<TypeScriptCallRule> DirectCalls { get; init; } = [];
+}
+
+/// <summary>Constraints on a static host function, such as bus.send or api.*.read.</summary>
+public sealed record TypeScriptCallRule(string Path)
+{
+    /// <summary>Require an immediate await expression.</summary>
+    public bool RequireAwait { get; init; }
+    /// <summary>Require this exact arity without spreads.</summary>
+    public int? ArgumentCount { get; init; }
+    /// <summary>Require a string literal as the first argument.</summary>
+    public bool LiteralFirstArgument { get; init; }
+    /// <summary>Optional limit on distinct literal names in the same body.</summary>
+    public int? DistinctNameLimit { get; init; }
 }
 
 /// <summary>Static call to an unshadowed function from the host vocabulary.</summary>
@@ -46,12 +76,13 @@ public sealed class TypeScriptBody : ILanguageAnalyzer, ICompletionProvider, ISi
         token.ThrowIfCancellationRequested();
         if ((uint)offset > source.Length || source.Length > FunctionBodyLanguage.MaxLength)
             return Task.FromResult(default(JsonElement));
-        static object Field(JavaScriptMember m) => new { m.Path, m.Key, m.Type, m.Required, m.AdditionalProperties };
+        static object Field(JavaScriptMember m) => new { m.Path, m.Key, m.Type, m.Required, m.AdditionalProperties, m.AmbientType };
         return service.SendAsync(() => JsonSerializer.SerializeToUtf8Bytes(new
         {
             op, source = source.GetText(), offset,
             options = new { schemas = options.Schemas, output = options.OutputType,
-                allowVoid = options.AllowImplicitReturn, restricted = options.Restricted },
+                allowVoid = options.AllowImplicitReturn, restricted = options.Restricted,
+                rules = op == "analyze" ? options.HostRules : null },
             members = context.DeclaredMembers().Select(Field),
             functions = context.DeclaredFunctions().Select(f => new
             {
@@ -77,7 +108,10 @@ public sealed class TypeScriptBody : ILanguageAnalyzer, ICompletionProvider, ISi
             Tokens = [.. result.GetProperty("tokens").EnumerateArray().Select(t =>
                 new SyntaxToken(Span(t), (TokenKind)t[2].GetInt32(), t[3].GetString()))],
             Diagnostics = [.. result.GetProperty("diagnostics").EnumerateArray().Select(d =>
-                new Diagnostic(Span(d), d[3].GetString()!) { Code = "TS" + d[2].GetInt32() })],
+                new Diagnostic(Span(d), d[3].GetString()!)
+                {
+                    Code = d[2].ValueKind == JsonValueKind.String ? d[2].GetString() : "TS" + d[2].GetInt32()
+                })],
             Folds = [.. result.GetProperty("folds").EnumerateArray().Select(f => Span(f))
                 .Select(s => new FoldRange(snapshot.GetPoint(s.Start).Line, snapshot.GetPoint(s.End).Line))
                 .Where(f => f.LastLine > f.FirstLine + 1).OrderBy(f => f.FirstLine)]

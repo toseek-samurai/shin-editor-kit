@@ -15,6 +15,8 @@ public sealed class TypeScriptLanguageService(Func<TypeScriptOutputProvider> pro
 {
     private static readonly Lazy<string> Worker = new(() =>
         TypeScriptOutputProvider.ReadScript("TypeScriptOutput.cjs") + "\n" +
+        TypeScriptOutputProvider.ReadScript("TypeScriptNative.cjs") + "\n" +
+        TypeScriptOutputProvider.ReadScript("TypeScriptRules.cjs") + "\n" +
         TypeScriptOutputProvider.ReadScript("TypeScriptService.cjs"));
     private readonly Lazy<TypeScriptOutputProvider> runtime = new(provider);
     private readonly SemaphoreSlim gate = new(1);
@@ -56,6 +58,7 @@ public sealed class TypeScriptLanguageService(Func<TypeScriptOutputProvider> pro
                         var env = await Task.Run(() => runtime.Value, pending.Token).ConfigureAwait(false);
                         var start = env.StartInfo(Worker.Value);
                         start.ArgumentList.Add("service");
+                        if (env.NativeCompiler is { } checker) start.ArgumentList.Add(checker);
                         start.StandardOutputEncoding = Encoding.UTF8;
                         child = Process.Start(start);
                         if (child == null) return default;
@@ -119,8 +122,13 @@ public sealed class TypeScriptLanguageService(Func<TypeScriptOutputProvider> pro
 
     private static void Kill(Process process)
     {
-        try { if (!process.HasExited) process.Kill(); }
-        catch (InvalidOperationException) { }
+        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception or AggregateException)
+        {
+            // Closing the parent's stdio also ends the private compiler session.
+            try { if (!process.HasExited) process.Kill(); }
+            catch (InvalidOperationException) { }
+        }
     }
 
     private void Stop()

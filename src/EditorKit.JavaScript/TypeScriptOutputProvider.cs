@@ -34,6 +34,7 @@ public sealed class TypeScriptOutputProvider : IJavaScriptOutputProvider
     }
 
     internal IReadOnlyDictionary<string, string> Libraries => libraries;
+    internal string? NativeCompiler { get; init; }
 
     /// <summary>Use the path to node and to the compiler's lib/typescript.js, not a shell, project, or server.</summary>
     public TypeScriptOutputProvider(string nodeExecutable, string compilerModule)

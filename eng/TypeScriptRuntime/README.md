@@ -2,6 +2,7 @@
 
 Ship the optional Node.js and TypeScript compiler with a .NET 10 executable. Use it for
 explicit JavaScript return type inference or a reusable TypeScriptLanguageService.
+The RC.10 runtime uses native TypeScript 7.1.2 for diagnostics and 5.9.3 for editor services and inference.
 This package contains runtime assets. The providers live in Shin.EditorKit.JavaScript.
 
 ## Get started

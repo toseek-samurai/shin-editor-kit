@@ -58,6 +58,10 @@ public sealed record JavaScriptMember(string Path, string Type, string? Descript
     /// Null means the host did not supply an object policy.</summary>
     public bool? AdditionalProperties { get; init; }
 
+    /// <summary>Optional simple type name from the host's trusted ambient declarations.
+    /// Use for generic or overloaded TypeScript members. Raw type expressions are not accepted.</summary>
+    public string? AmbientType { get; init; }
+
     internal string Name => Key ?? Path[(Path.LastIndexOf('.') + 1)..];
     internal string Parent => Key != null ? Path : Path[..Math.Max(0, Path.LastIndexOf('.'))];
 }

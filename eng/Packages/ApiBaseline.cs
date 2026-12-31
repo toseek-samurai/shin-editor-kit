@@ -2,21 +2,21 @@ namespace EditorKit.Packaging;
 
 internal static class ApiBaseline
 {
-    private const string Version = "1.0.0-rc.8";
+    private const string Version = "1.0.0-rc.9";
 
     // SHA-256 of the signed nuget.org archives. Their payloads were compared
-    // with the published CI artifact (65a23b6), excluding the gallery signature.
+    // with the published CI artifact (2791ada), excluding the gallery signature.
     private static readonly Dictionary<string, string> Digests = new(StringComparer.Ordinal)
     {
-        ["Shin.EditorKit.Avalonia"] = "e19c81bafbee151f3dc7824c752c697b3016f3b87f73ee6bc9b893c5b6c12ba5",
-        ["Shin.EditorKit.Core"] = "49af6bb208c601c0abd93200a68c1699720af51467746caa48844f7c5ec4660a",
-        ["Shin.EditorKit.CSharp"] = "2ae23cf2bf29096c6cbb7f44096e1d618d037f0202e79946f2b47f7b26a1be88",
-        ["Shin.EditorKit.JavaScript"] = "1d1c535d9789c56cca4898c9904e70b228a3ece7af37b88431c02bc7e0f055fe",
-        ["Shin.EditorKit.Json"] = "17d0dd2fbd86d7910c3f70f6844620743a61b31779958fd95bb78ccf9a888cca",
-        ["Shin.EditorKit.Lsp"] = "4f0c28eb4ef1482eea287d312f81fa094bf17ba6700fd1f71c8cbf030b93ddce",
-        ["Shin.EditorKit.Markdown"] = "e22cfdb2a114c3db325133c65f3e77d29b07c8a5135c168be0e4858e2ec6511d",
-        ["Shin.EditorKit.Sql"] = "938f1891edc68ecb0dde659a86ecd07de3094fbab396e87188c4bace4dabd2f4",
-        ["Shin.EditorKit.Wpf"] = "c50f5d1349013e3704d24c6e9f6b24af353d584a971747d56bd9a147ebaa19bd",
+        ["Shin.EditorKit.Avalonia"] = "ab3303dcf4adad1c6046d6ced3ecd34550ae1103c9fe6a61db2800de395e9b83",
+        ["Shin.EditorKit.Core"] = "3ffb8d90b05dafe74220dd20b23839c0b8a88e825e50232fa20f35744dc6dcf3",
+        ["Shin.EditorKit.CSharp"] = "5ef2aab3522a7fc0cebff6b710e0b30aa4d46cbd0e4278dc3f73542891e84ea2",
+        ["Shin.EditorKit.JavaScript"] = "8214e6399604702fcc1df6cc2be374682d24bcb96493bdd08673a71692a52af5",
+        ["Shin.EditorKit.Json"] = "631dc60afe7ddc8f6fb0b43b0c92895722fff87a0926bbe571f9a29795bbfcb4",
+        ["Shin.EditorKit.Lsp"] = "605fddd663035bdd167c3f90dd512392eedbc8c3cb3d237ff475665aa7023495",
+        ["Shin.EditorKit.Markdown"] = "ca018efeb822642b917a490e46e9a6b8fbf8c1b543dfcea09d3c1d30faa24746",
+        ["Shin.EditorKit.Sql"] = "64b71051adaadc35c94eda61c46ca77db76fb75804046e907c0186793824abf5",
+        ["Shin.EditorKit.Wpf"] = "f9837d7a0185894f7ee2b81bb48f733fa1655156dd0496510e2b97835bda5a1f",
     };
 
     public static async Task<string[]> PrepareAsync(string directory, IEnumerable<string> libraries)

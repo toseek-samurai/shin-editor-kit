@@ -11,5 +11,7 @@
     <PackageReference Include="Acornima" />
     <EmbeddedResource Include="TypeScriptOutput.cjs" LogicalName="EditorKit.JavaScript.TypeScriptOutput.cjs" />
     <EmbeddedResource Include="TypeScriptService.cjs" LogicalName="EditorKit.JavaScript.TypeScriptService.cjs" />
+    <EmbeddedResource Include="TypeScriptNative.cjs" LogicalName="EditorKit.JavaScript.TypeScriptNative.cjs" />
+    <EmbeddedResource Include="TypeScriptRules.cjs" LogicalName="EditorKit.JavaScript.TypeScriptRules.cjs" />
   </ItemGroup>
 </Project>

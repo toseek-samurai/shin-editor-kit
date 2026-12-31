@@ -135,9 +135,15 @@ internal static class Consumers
         var resources = Path.Combine(contents, "Resources");
         RunTool("/bin/cp", "-R", published, resources);
         File.Move(Path.Combine(resources, "EditorKit.Tests"), Path.Combine(mac, "EditorKit.Tests"));
-        var node = Path.Combine(resources, "EditorKit-TypeScript", "node");
-        File.Move(node, Path.Combine(helpers, "node"));
-        File.CreateSymbolicLink(node, "../../Helpers/node");
+        string[] binaries = ["node", "tsc"];
+        foreach (var binary in binaries)
+        {
+            var path = Path.Combine(resources, "EditorKit-TypeScript", binary);
+            File.Move(path, Path.Combine(helpers, binary));
+            File.CreateSymbolicLink(path, "../../Helpers/" + binary);
+        }
+        // Go resolves the executable before looking for its bundled library marker.
+        File.CreateSymbolicLink(Path.Combine(helpers, "lib.d.ts"), "../Resources/EditorKit-TypeScript/lib.d.ts");
         foreach (var path in Directory.GetFileSystemEntries(resources))
         {
             var name = Path.GetFileName(path);
@@ -156,7 +162,8 @@ internal static class Consumers
             """);
         RunTool("/usr/bin/codesign", "--force", "--sign", "-", bundle);
         RunTool("/usr/bin/codesign", "--verify", "--deep", "--strict", bundle);
-        RunTool("/usr/bin/cmp", Path.Combine(published, "EditorKit-TypeScript", "node"), node);
+        foreach (var binary in binaries)
+            RunTool("/usr/bin/cmp", Path.Combine(published, "EditorKit-TypeScript", binary), Path.Combine(helpers, binary));
         RunCheckerTests(mac);
 
         static void RunTool(string path, params string[] arguments)

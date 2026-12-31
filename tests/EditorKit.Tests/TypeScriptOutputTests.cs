@@ -35,11 +35,14 @@ public sealed partial class TypeScriptOutputTests
         Assert.Throws<ArgumentException>(() => TypeScriptRuntime.CreateProvider(null, "missing"));
     }
 
-    [Fact]
-    public void ChangedNodeIsRejectedBeforeStartingTheChecker()
+    [Theory]
+    [InlineData("node")]
+    [InlineData("tsc")]
+    [InlineData("lib.d.ts")]
+    public void ChangedRuntimeIsRejectedBeforeStartingTheChecker(string file)
     {
         var node = Path.Combine(AppContext.BaseDirectory, "EditorKit-TypeScript",
-            OperatingSystem.IsWindows() ? "node.exe" : "node");
+            OperatingSystem.IsWindows() && file != "lib.d.ts" ? file + ".exe" : file);
         var original = node + "." + Path.GetRandomFileName();
         // Swap the directory entry in the disposable consumer, never write through a link.
         File.Move(node, original);
