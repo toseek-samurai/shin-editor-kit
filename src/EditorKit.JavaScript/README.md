@@ -19,7 +19,10 @@ var language = JavaScriptLanguage.CreateFunctionBody(context);
 
 Assign the language to a view and try `return request.`. A module uses a different entry point: `JavaScriptLanguage.Create("sql", sql)` routes a bare tagged template to your SQL provider while keeping interpolations in JavaScript.
 
-Only add `Shin.EditorKit.TypeScript.Runtime` for explicit, app-local return type inference. It is not required for editing.
+For strict TypeScript bodies add `Shin.EditorKit.TypeScript.Runtime` and use
+`TypeScriptLanguageService.CreateFunctionBody` with your own declarations.
+See the [typed editor guide](https://github.com/toseek-samurai/shin-editor-kit/blob/main/docs/typescript.md).
+Plain JavaScript editing still needs no runtime.
 
 ![JavaScript name completion inside an interpolated SQL template](https://raw.githubusercontent.com/toseek-samurai/shin-editor-kit/main/docs/js-bindings.png)
 

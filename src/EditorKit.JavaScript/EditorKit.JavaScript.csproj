@@ -3,12 +3,13 @@
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Title>Shin EditorKit: JavaScript</Title>
-    <Description>Edit JavaScript with application-defined globals, signature help and completion. Embed another language inside tagged templates.</Description>
-    <PackageTags>$(PackageTags);javascript;syntax-highlighting;completion</PackageTags>
+    <Description>Edit JavaScript and TypeScript with application-defined globals, diagnostics, signature help and completion. Embed another language inside tagged templates.</Description>
+    <PackageTags>$(PackageTags);javascript;typescript;syntax-highlighting;completion</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />
     <PackageReference Include="Acornima" />
     <EmbeddedResource Include="TypeScriptOutput.cjs" LogicalName="EditorKit.JavaScript.TypeScriptOutput.cjs" />
+    <EmbeddedResource Include="TypeScriptService.cjs" LogicalName="EditorKit.JavaScript.TypeScriptService.cjs" />
   </ItemGroup>
 </Project>

@@ -24,13 +24,16 @@ public sealed class TypeScriptOutputProvider : IJavaScriptOutputProvider
     private readonly string executable;
     private readonly string compiler;
     private readonly Dictionary<string, string> libraries = new(StringComparer.Ordinal);
-    private static readonly Lazy<string> Worker = new(() =>
+    private static readonly Lazy<string> Worker = new(() => ReadScript("TypeScriptOutput.cjs"));
+    internal static string ReadScript(string name)
     {
         using var source = typeof(TypeScriptOutputProvider).Assembly.GetManifestResourceStream(
-            "EditorKit.JavaScript.TypeScriptOutput.cjs") ?? throw new InvalidOperationException("Missing TypeScript worker.");
+            "EditorKit.JavaScript." + name) ?? throw new InvalidOperationException("Missing TypeScript worker.");
         using var reader = new StreamReader(source);
         return reader.ReadToEnd();
-    });
+    }
+
+    internal IReadOnlyDictionary<string, string> Libraries => libraries;
 
     /// <summary>Use the path to node and to the compiler's lib/typescript.js, not a shell, project, or server.</summary>
     public TypeScriptOutputProvider(string nodeExecutable, string compilerModule)
@@ -88,6 +91,12 @@ public sealed class TypeScriptOutputProvider : IJavaScriptOutputProvider
                 { f.Path, f.IsAsync, f.ReturnType, results = f.Results.Select(Field) })
         });
         if (data.Length > MaxRequestBytes) return null;
+        var info = StartInfo(Worker.Value);
+        return await RunAsync(info, data, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal ProcessStartInfo StartInfo(string worker)
+    {
         var info = new ProcessStartInfo(executable)
         {
             WorkingDirectory = Path.GetDirectoryName(compiler)!,
@@ -104,8 +113,13 @@ public sealed class TypeScriptOutputProvider : IJavaScriptOutputProvider
         info.ArgumentList.Add("--max-old-space-size=256");
         info.ArgumentList.Add("--input-type=commonjs");
         info.ArgumentList.Add("--eval");
-        info.ArgumentList.Add(Worker.Value);
+        info.ArgumentList.Add(worker);
         info.ArgumentList.Add(compiler);
+        return info;
+    }
+
+    private static async Task<JavaScriptOutput?> RunAsync(ProcessStartInfo info, byte[] data, CancellationToken cancellationToken)
+    {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
         using var child = new Process();

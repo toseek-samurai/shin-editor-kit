@@ -4,7 +4,7 @@ using EditorKit.JavaScript;
 
 namespace EditorKit.Tests;
 
-public sealed class TypeScriptOutputTests
+public sealed partial class TypeScriptOutputTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 #if EDITORKIT_BUNDLED_TYPESCRIPT

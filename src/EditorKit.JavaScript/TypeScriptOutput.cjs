@@ -5,7 +5,7 @@ const ts = require(process.argv[1]);
 
 // Only vocabulary tokens and quoted property names enter the declaration file.
 // Never splice a host type label or document text into executable code.
-function declarations({ members, functions }, globals) {
+function declarations({ members, functions, options }, globals) {
   const node = () => ({ fields: new Map() });
   const roots = node();
   function child(parent, key) {
@@ -36,6 +36,11 @@ function declarations({ members, functions }, globals) {
     here.reply = node();
     here.reply.kind = fn.ReturnType;
     here.async = fn.IsAsync;
+    if (fn.parameters) here.parameters = fn.parameters.map((p,i) => {
+      const arg = node();
+      for (const field of p.fields) add(arg,field);
+      return "arg" + i + (p.optional ? "?" : "") + ": " + render(arg);
+    });
     for (const field of fn.results) add(here.reply, field);
   }
   function render(shape, depth = 0) {
@@ -43,8 +48,10 @@ function declarations({ members, functions }, globals) {
     const nested = item => render(item, depth + 1);
     if (shape.reply) {
       const result = nested(shape.reply);
-      return "(...args: unknown[]) => " + (shape.async ? "Promise<" + result + ">" : result);
+      return "(" + (shape.parameters?.join(", ") ?? "...args: unknown[]") + ") => " +
+        (shape.async ? "Promise<" + result + ">" : result);
     }
+    if (options && shape.kind && Object.hasOwn(options.schemas,shape.kind)) return shape.kind;
     const properties = Array.from(shape.fields,
       ([name, item]) => JSON.stringify(name) + (item.optional ? "?" : "") + ": " + nested(item));
     if (shape.additional) properties.push("[key: string]: unknown");
@@ -53,6 +60,7 @@ function declarations({ members, functions }, globals) {
     const element = shape.element ? nested(shape.element) : "unknown";
     const types = kinds.map(kind => {
       if (kind === "null" || kind === "undefined" || kind === "void") return kind;
+      if (options && kind === "function") return "((...args: unknown[]) => unknown)";
       if (shape.element || kind === "array") return "Array<" + element + ">";
       if (record) return record;
       if (kind === "string" || kind === "number" || kind === "boolean") return kind;
@@ -79,11 +87,28 @@ function inspect(request) {
     target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, noEmit: true,
     strictNullChecks: true, types: [], skipLibCheck: true, lib: ["lib.es2023.d.ts"]
   };
+  const {files, host, names} = virtualFiles(request.libraries, options);
+  const text = "export {};\n" + declarations(request, names) +
+    "\nasync function __editorBody() {\n" + request.source + "\n}";
+  files.set(filename, text);
+  const program = ts.createProgram([filename, ...namesOfFiles(request.libraries)], options, host);
+  const file = program.getSourceFile(filename);
+  if (!file || !files.has("/lib/lib.es2023.d.ts") || program.getSyntacticDiagnostics(file).length) throw Error();
+  const fn = file.statements.at(-1);
+  if (!ts.isFunctionDeclaration(fn) || fn.name?.text !== "__editorBody") throw Error();
+  const checker = program.getTypeChecker();
+  const result = checker.getReturnTypeOfSignature(checker.getSignatureFromDeclaration(fn));
+  return schemaFor(checker, program, fn, checker.getAwaitedType(result) ?? result);
+}
+
+function namesOfFiles(libraries) { return Object.keys(libraries).map(n => "/" + n); }
+
+function virtualFiles(declared, options) {
   // The compiler host can read only its own standard library. Imports and
   // triple-slash references cannot resolve paths in the user's workspace.
   const libraries = new Map();
   const globals = new Set();
-  for (const [relative, contents] of Object.entries(request.libraries ?? {})) {
+  for (const [relative, contents] of Object.entries(declared ?? {})) {
     const name = "/" + relative;
     const unit = ts.createSourceFile(name, contents, options.target);
     // Ambient host declarations supersede generic completion labels. A
@@ -98,9 +123,7 @@ function inspect(request) {
     }
     libraries.set(name, contents);
   }
-  const text = "export {};\n" + declarations(request, globals) +
-    "\nasync function __editorBody() {\n" + request.source + "\n}";
-  const files = new Map([[filename, text], ...libraries]);
+  const files = libraries;
   const directory = path.dirname(process.argv[1]);
   function read(name) {
     if (files.has(name)) return files.get(name);
@@ -122,14 +145,7 @@ function inspect(request) {
     getCanonicalFileName: name => name, useCaseSensitiveFileNames: () => true,
     writeFile() { throw Error(); }, getNewLine: () => "\n"
   };
-  const program = ts.createProgram([filename, ...libraries.keys()], options, host);
-  const file = program.getSourceFile(filename);
-  if (!file || !files.has("/lib/lib.es2023.d.ts") || program.getSyntacticDiagnostics(file).length) throw Error();
-  const fn = file.statements.at(-1);
-  if (!ts.isFunctionDeclaration(fn) || fn.name?.text !== "__editorBody") throw Error();
-  const checker = program.getTypeChecker();
-  const result = checker.getReturnTypeOfSignature(checker.getSignatureFromDeclaration(fn));
-  return schemaFor(checker, program, fn, checker.getAwaitedType(result) ?? result);
+  return {files,read,host,names:globals};
 }
 
 function schemaFor(checker, program, site, result) {
@@ -192,4 +208,4 @@ async function main() {
   if (Buffer.byteLength(result) > 131072) throw Error();
   process.stdout.write(result);
 }
-main().catch(() => { process.exitCode = 1; });
+if (process.argv[2] !== "service") main().catch(() => { process.exitCode = 1; });

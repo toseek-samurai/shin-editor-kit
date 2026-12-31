@@ -1,6 +1,8 @@
 # Shin EditorKit: TypeScript Runtime
 
-Ship the optional Node.js and TypeScript checker with a .NET 10 executable. Use it for explicit JavaScript return type inference, not on every keystroke. This package contains runtime assets, not an editor or a language server.
+Ship the optional Node.js and TypeScript compiler with a .NET 10 executable. Use it for
+explicit JavaScript return type inference or a reusable TypeScriptLanguageService.
+This package contains runtime assets. The providers live in Shin.EditorKit.JavaScript.
 
 ## Get started
 
