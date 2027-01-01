@@ -14,6 +14,7 @@
   <a href="https://www.nuget.org/packages/Shin.EditorKit.Avalonia/">NuGet</a> &nbsp; / &nbsp;
   <a href="docs/package.md">Quickstart</a> &nbsp; / &nbsp;
   <a href="docs/README.md">Documentation</a> &nbsp; / &nbsp;
+  <a href="CHANGELOG.md">Changelog</a> &nbsp; / &nbsp;
   <a href="https://github.com/toseek-samurai/shin-editor-kit/actions/workflows/ci.yml">CI</a>
 </p>
 
@@ -28,7 +29,7 @@ while you experiment on the left. The Playground supplies the schema, so no data
 - Preview [SQL keyword edits](docs/stage-5.md#sql-keyword-actions) inside JavaScript templates. Quoted text and interpolations stay intact.
 - Reuse [TypeScript host declarations](docs/typescript.md) across edits. JavaScript distinguishes local bindings from host names in nested destructuring.
 - Fold code with a compatible [language server](docs/lsp.md) and send incremental changes to peers that support them.
-- Put context notices in a Problems panel without marking every line as an error. See the [release notes](docs/package.md#rc12).
+- Put context notices in a Problems panel without marking every line as an error. See the [release notes](CHANGELOG.md#100-rc12).
 
 ## Try the Playground
 

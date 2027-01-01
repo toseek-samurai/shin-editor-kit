@@ -1,6 +1,6 @@
 # Shin EditorKit package verification and release checklist
 
-The candidate is **1.0.0-rc.12**. See the [release notes](package.md#rc12)
+The candidate is **1.0.0-rc.12**. See the [release notes](../CHANGELOG.md#100-rc12)
 and [public version list](https://www.nuget.org/packages/Shin.EditorKit.Core/#versions-body-tab).
 The comparison baseline is [1.0.0-rc.11](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.11).
 The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/53124455615)
@@ -11,6 +11,21 @@ the release matrix. Neither past releases nor the [previous beta builds](beta.md
 qualify a new candidate. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
 a release, reserves an ID, requests publishing access or uploads to NuGet.
+
+## Write release notes
+
+Before packing, add one heading such as `## 1.0.0-rc.12` to the top of the
+version list in [CHANGELOG.md](../CHANGELOG.md). Use the exact package version
+and at least one nonempty bullet. Describe user-visible changes and any upgrade
+steps. Keep the text readable without Markdown rendering. Do not mark a
+candidate as published until the public feed has been verified.
+
+Starting with RC.12, `dotnet pack` copies the section body into
+`PackageReleaseNotes` for every package, including the optional runtime.
+Missing, empty and duplicate sections block packing. The release tool also
+compares the embedded `releaseNotes` in each package and symbol archive with
+the changelog at the producer revision, normalizing line endings. Generate a
+new CI artifact after any change. Earlier NuGet versions are not rewritten.
 
 ## Reproduce a candidate
 

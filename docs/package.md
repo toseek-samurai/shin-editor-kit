@@ -108,17 +108,9 @@ The controls and language providers do not install it.
 
 ## RC.12
 
-Keep all library and runtime versions aligned. No DLL or namespace changes.
-
-- Core: `LanguageAnalysis.Notices` carries contextual findings separately from
-  inline diagnostics. Composite languages translate both to host offsets.
-  Hosts can show notices in a problems list without adding inline markers.
-- SQL: `CodeActions` offers reviewed upper/lowercase changes to recognized
-  keywords in a selection or at the caret, including mapped template text.
-- JavaScript and TypeScript: better recognition of shadowed names, repeated
-  host fields share a wire descriptor, and edits reuse the active binding.
-- LSP: negotiated folding and incremental sync. Changing a dependency
-  invalidates its dependent reports.
+See [what changed in RC.12](../CHANGELOG.md#100-rc12) and the
+[full release history](../CHANGELOG.md). Keep all library and runtime versions
+aligned. No DLL or namespace changes.
 
 The [Workspace lab](../labs/README.md), file model, language integrations
 and Workbench are **source-only**, not additional NuGet packages.

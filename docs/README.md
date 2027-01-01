@@ -33,6 +33,7 @@ syntax grammars, see the separate [Workspace lab](../labs/README.md) and its
 
 ## Evaluate a build
 
+- [Changelog](../CHANGELOG.md): release notes for each candidate, including the first public NuGet packages.
 - [Package map and RC.4 migration](package.md) · [Candidate checks and compatibility](packaging.md)
 - [Desktop endurance and large buffers](performance.md) · [TypeScript endurance](performance.md#typescript-service-endurance) · [Input and accessibility](stage-6.md#input-and-accessibility)
 - Historical evidence: [original host comparison](stage-0.md) and [beta qualification](beta.md). These results describe those builds only.

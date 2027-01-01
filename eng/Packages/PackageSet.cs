@@ -8,6 +8,24 @@ namespace EditorKit.Packaging;
 
 internal sealed class PackageSet(string directory, string version, string revision, bool includeRuntime)
 {
+    private readonly string releaseNotes = ReadReleaseNotes(version);
+
+    // Independently check what NuGet actually serialized, not just the MSBuild property.
+    private static string ReadReleaseNotes(string version)
+    {
+        var lines = File.ReadAllLines("CHANGELOG.md");
+        var heading = $"## {version}";
+        int start = Array.IndexOf(lines, heading);
+        if (start < 0 || start != Array.LastIndexOf(lines, heading))
+            throw new InvalidDataException($"Expected exactly one '{heading}' section in CHANGELOG.md.");
+
+        var body = lines.Skip(start + 1).TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal)).ToArray();
+        if (!body.Any(line => line.StartsWith("- ", StringComparison.Ordinal) &&
+                              line.Length > 2 && !char.IsWhiteSpace(line[2])))
+            throw new InvalidDataException($"Missing release notes for {version} in CHANGELOG.md.");
+        return string.Join('\n', body).Trim();
+    }
+
     // Portable PDB Embedded Source record, ECMA-335 extension used by Roslyn.
     private static readonly Guid EmbeddedSource = new("0E8A571B-6926-466E-B4AD-8AB04611F5FE");
 
@@ -47,7 +65,7 @@ internal sealed class PackageSet(string directory, string version, string revisi
 
         foreach (var (assembly, dependencies) in Dependencies) InspectPair(assembly, dependencies);
         if (includeRuntime)
-            CheckOrigin(TypeScriptAssets.Inspect(Archive(TypeScriptAssets.Id), version), TypeScriptAssets.Id);
+            CheckRelease(TypeScriptAssets.Inspect(Archive(TypeScriptAssets.Id), version), TypeScriptAssets.Id);
         var hashes = files.Select(path =>
         {
             using var file = File.OpenRead(path);
@@ -60,7 +78,7 @@ internal sealed class PackageSet(string directory, string version, string revisi
         Console.WriteLine($"Verified {Dependencies.Count} package/symbol pairs{runtime}, version {version} in {directory}");
     }
 
-    private void CheckOrigin(XElement metadata, string id)
+    private void CheckRelease(XElement metadata, string id)
     {
         const string repository = "https://github.com/toseek-samurai/shin-editor-kit";
         var ns = metadata.Name.Namespace;
@@ -70,6 +88,8 @@ internal sealed class PackageSet(string directory, string version, string revisi
             (string?)source.Attribute("url") != repository ||
             (string?)source.Attribute("commit") != revision)
             throw new InvalidDataException($"{id}: expected repository revision {revision}.");
+        if (metadata.Elements(ns + "releaseNotes").SingleOrDefault()?.Value.ReplaceLineEndings("\n") != releaseNotes)
+            throw new InvalidDataException($"{id}: release notes must match CHANGELOG.md for {version}.");
     }
 
     private void InspectPair(string assembly, string[] dependencies)
@@ -80,9 +100,9 @@ internal sealed class PackageSet(string directory, string version, string revisi
         using var package = ZipFile.OpenRead(Archive(id));
         using var symbols = ZipFile.OpenRead(Path.ChangeExtension(Archive(id), ".snupkg"));
         var metadata = CheckFiles(package, id, version, ["README.md", "shin-editorkit.png", stem + ".dll", stem + ".xml"]);
-        CheckOrigin(metadata, id);
+        CheckRelease(metadata, id);
         CheckGallery(package, metadata, id, $"src/{assembly}");
-        CheckOrigin(CheckFiles(symbols, id, version, [stem + ".pdb"]), id + ".snupkg");
+        CheckRelease(CheckFiles(symbols, id, version, [stem + ".pdb"]), id + ".snupkg");
         var ns = metadata.Name.Namespace;
         if (metadata.Element(ns + "license")?.Value != "Apache-2.0" ||
             string.IsNullOrWhiteSpace(metadata.Element(ns + "description")?.Value) ||

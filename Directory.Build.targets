@@ -8,7 +8,24 @@
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
     <None Update="README.md" Pack="true" PackagePath="/" />
     <None Include="$(MSBuildThisFileDirectory)docs/shin-editorkit.png" Pack="true" PackagePath="/" />
+    <NuGetPackInput Include="$(MSBuildThisFileDirectory)CHANGELOG.md" />
   </ItemGroup>
+
+  <!-- Keep ordinary dotnet pack and the release producer on the same versioned notes. -->
+  <Target Name="LoadEditorKitReleaseNotes" BeforeTargets="GenerateNuspec" Condition="'$(IsPackable)' == 'true'">
+    <PropertyGroup>
+      <_ChangeLogPath>$(MSBuildThisFileDirectory)CHANGELOG.md</_ChangeLogPath>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_ChangeLogPath)')" Text="Missing CHANGELOG.md for $(PackageVersion)." />
+    <PropertyGroup>
+      <_Changes>$([System.IO.File]::ReadAllText('$(_ChangeLogPath)'))</_Changes>
+      <_Heading>^## $([System.Text.RegularExpressions.Regex]::Escape('$(PackageVersion)'))\r?$</_Heading>
+      <_Entries>$([System.Text.RegularExpressions.Regex]::Matches('$(_Changes)', '(?m)$(_Heading)').Count)</_Entries>
+      <PackageReleaseNotes>$([System.Text.RegularExpressions.Regex]::Match('$(_Changes)', '(?ms)$(_Heading)(.*?)(?=^## |\z)').Groups[1].Value.Trim())</PackageReleaseNotes>
+    </PropertyGroup>
+    <Error Condition="'$(_Entries)' != '1' or !$([System.Text.RegularExpressions.Regex]::IsMatch('$(PackageReleaseNotes)', '(?m)^- \S'))"
+           Text="CHANGELOG.md must contain exactly one '## $(PackageVersion)' section with release notes." />
+  </Target>
 
   <PropertyGroup Condition="'$(EditorKitBaselineDirectory)' != '' and '$(IsPackable)' == 'true'">
     <PackageValidationBaselinePath>$(EditorKitBaselineDirectory)/$(PackageId).$(EditorKitBaselineVersion).nupkg</PackageValidationBaselinePath>
