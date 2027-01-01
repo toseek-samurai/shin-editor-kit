@@ -92,7 +92,8 @@ void Sample(string phase)
     host.Refresh();
     var node = WorkerRss("node");
     var tsc = WorkerRss("tsc");
-    if (node == 0 || tsc == 0) throw new InvalidOperationException("Missing compiler process.");
+    if (node == 0 || tsc == 0)
+        throw new InvalidOperationException($"Missing compiler process: node={node}, tsc={tsc} bytes.");
     times.Sort();
     var p95 = times.Count == 0 ? "n/a" : times[(int)Math.Ceiling(times.Count * .95) - 1].ToString("F2");
     times.Clear();
@@ -121,7 +122,12 @@ static long WorkerRss(string name)
 {
     var target = Path.Combine(AppContext.BaseDirectory, "EditorKit-TypeScript", OperatingSystem.IsWindows() ? name + ".exe" : name);
     long bytes = 0;
-    foreach (var process in Process.GetProcessesByName(name))
+    // On Linux the bundled Node can rename its main thread, which changes ProcessName.
+    // A name is only a candidate; still require the executable in this probe's directory.
+    var candidates = Process.GetProcessesByName(name).AsEnumerable();
+    if (OperatingSystem.IsLinux() && name == "node")
+        candidates = candidates.Concat(Process.GetProcessesByName("MainThread"));
+    foreach (var process in candidates)
     {
         using (process)
         {
