@@ -96,28 +96,7 @@ public sealed class TypeScriptOutputProvider : IJavaScriptOutputProvider
         return await RunAsync(info, data, cancellationToken).ConfigureAwait(false);
     }
 
-    internal ProcessStartInfo StartInfo(string worker)
-    {
-        var info = new ProcessStartInfo(executable)
-        {
-            WorkingDirectory = Path.GetDirectoryName(compiler)!,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true
-        };
-        info.Environment.Clear();
-        // Node on Windows needs the OS directory to initialize its random source.
-        if (OperatingSystem.IsWindows())
-            info.Environment["SystemRoot"] = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        info.ArgumentList.Add("--max-old-space-size=256");
-        info.ArgumentList.Add("--input-type=commonjs");
-        info.ArgumentList.Add("--eval");
-        info.ArgumentList.Add(worker);
-        info.ArgumentList.Add(compiler);
-        return info;
-    }
+    internal ProcessStartInfo StartInfo(string worker) => TypeScriptWorker.StartInfo(executable, compiler, worker);
 
     private static async Task<JavaScriptOutput?> RunAsync(ProcessStartInfo info, byte[] data, CancellationToken cancellationToken)
     {

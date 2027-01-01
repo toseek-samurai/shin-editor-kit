@@ -103,3 +103,10 @@ The private worker starts on demand, serializes requests and releases the proces
 after 30 seconds idle. Dispose when the host closes. Limits: 65,536 UTF-16 code units,
 1 MiB per request/response and a 10 second compiler deadline. An unavailable worker
 produces an informational diagnostic, not a user syntax error. See [runtime setup](embedding.md#optional-typescript-inference).
+
+Starting with RC.12 the worker retains one binding per serialized stream.
+Identical parameter and result fields share a descriptor within a host frame.
+A new language or worker receives the complete binding. Static call discovery
+checks shadowing against the supplied source and resolves the resulting names
+in the host vocabulary without sending its declarations. This does not change
+the frame limit or grant access to additional symbols.

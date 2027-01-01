@@ -4,6 +4,10 @@ The optional **Shin.EditorKit.Lsp** package uses [StreamJsonRpc](https://github.
 for a subset of [LSP 3.17](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/).
 There is no bundled server, automatic discovery, download, project build or default background process.
 
+For a source-only example with local Tree-sitter syntax, cross-file references and
+an explicit auto-import review, see the [Workspace SDK and Pyright lab](../labs/EditorKit.Workspace.Lsp/README.md).
+The lab adapter is not included in the published LSP package.
+
 ## Try the C++ sample
 
 Use an installed, trusted [clangd](https://clangd.llvm.org/). On macOS with developer tools:
@@ -21,6 +25,8 @@ Only the two [C++ samples](../samples/EditorKit.Playground/Assets/Cpp) are regis
   Nothing is changed. This shortcut belongs to the host, not the core.
 - Type a dot after `item` or press Ctrl+Space. Try Ctrl+Shift+Space inside `subtotal(...)`.
   Try an unknown identifier, then Undo.
+- Starting with RC.12, collapse the body of `quote` using the fold marker. The local
+  server must advertise folding ranges. The opt-in clangd smoke checks this too.
 
 ![Preview of four suggested C++ changes](clangd-rename.png)
 
@@ -48,7 +54,7 @@ A server-specific smoke only proves the features requested in that scenario.
 
 ## Minimal nonvisual host
 
-Reference [Shin.EditorKit.Lsp 1.0.0-rc.10](https://www.nuget.org/packages/Shin.EditorKit.Lsp/1.0.0-rc.10) from NuGet.
+Reference [Shin.EditorKit.Lsp 1.0.0-rc.12](https://www.nuget.org/packages/Shin.EditorKit.Lsp/1.0.0-rc.12) from NuGet.
 Here the host passes a trusted absolute executable path and an absolute workspace directory.
 The document is virtual: no source file needs to be written. The sample uses clangd flags;
 other servers need their own arguments.
@@ -90,13 +96,21 @@ provider work off the UI thread. The Avalonia control already does this.
 2. **Synchronization.** The fixed workspace holds 1-32 distinct buffers, each up to 262,144 UTF-16
    units. Only registered buffers are sent; identifiers are file URIs under the supplied root.
    The server must support UTF-16 positions, open/close and full or incremental sync. A changed
-   document is sent before the next query, using one full-range edit for incremental servers.
+   document is sent before the next query. Starting with RC.12, incremental servers get one
+   [ranged replacement](https://github.com/microsoft/language-server-protocol/blob/gh-pages/_specifications/lsp/3.17/textDocument/didChange.md)
+   between the last sent snapshot and the latest revision. It never splits surrogate pairs
+   or CRLF. Multiple distant edits include the unchanged gap; this is not an edit log.
+   Full-sync peers still receive the complete new text.
    A pinned older revision is not sent back over a live document. Top-level buffers only:
    [embedded regions](stage-4.md) are not automatically shared with external processes.
 3. **Features.** Negotiate full relative semantic tokens (up to 50,000), plain completions
    (up to 100 from the first 512; no commands; snippets and secondary edits require opt-in), signatures,
-   definitions, references (first 4,096) and preview rename. Versioned push diagnostics
-   (up to 200) replace the current report. Ignore unversioned reports; `HasDiagnosticReport`
+   definitions, references (first 4,096) and preview rename. The adapter also
+   requests line folding from advertising peers only. It considers the first 2,048 ranges,
+   drops invalid or crossing regions and keeps both boundary lines visible.
+   Versioned push diagnostics
+   (up to 200) replace the current report. RC.12 invalidates cached reports
+   when a registered dependency changes. Ignore unversioned reports; `HasDiagnosticReport`
    distinguishes absence from a valid empty report. Boundaries apply to interpreted results,
    not raw RPC frame sizes. Only use trusted peers; bound streams upstream where necessary.
 4. **Navigation.** Handle `CodeEditor.NavigationRequested` using an existing host mapping.

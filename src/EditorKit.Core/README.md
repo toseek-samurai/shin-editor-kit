@@ -21,6 +21,8 @@ draft.Undo();
 
 One writer owns the live document. Workers can read snapshots. Each attached view owns its selections and scroll position, while undo history belongs to the document. Both desktop controls already bring in Core.
 
+In RC.12, providers can return `LanguageAnalysis.Notices` for a Problems panel separately from inline `Diagnostics`. Both use offsets in the analyzed snapshot, including when projected from an embedded language.
+
 ![Multi-caret selection next to a pinned snapshot](https://raw.githubusercontent.com/toseek-samurai/shin-editor-kit/main/docs/multi-select.png)
 
 [Snapshots, transactions and ownership](https://github.com/toseek-samurai/shin-editor-kit/blob/main/docs/stage-1.md) · [Documentation](https://github.com/toseek-samurai/shin-editor-kit/tree/main/docs) · [Report an issue](https://github.com/toseek-samurai/shin-editor-kit/issues)

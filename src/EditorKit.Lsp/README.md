@@ -20,6 +20,8 @@ var language = server.GetLanguage(draft);
 
 Keep the session alive while views use the language. Enabling a server shares document text with that process. Proposed workspace edits remain under host control.
 
+RC.12 requests fold ranges when the server advertises support and sends incremental changes to incremental-sync servers. A change to another registered document invalidates cached diagnostics.
+
 ![Preview of a rename proposed by clangd](https://raw.githubusercontent.com/toseek-samurai/shin-editor-kit/main/docs/clangd-rename.png)
 
 [Server trust, supported features and rename previews](https://github.com/toseek-samurai/shin-editor-kit/blob/main/docs/lsp.md) · [Documentation](https://github.com/toseek-samurai/shin-editor-kit/tree/main/docs) · [Report an issue](https://github.com/toseek-samurai/shin-editor-kit/issues)

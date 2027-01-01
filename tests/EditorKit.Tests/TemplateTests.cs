@@ -22,6 +22,41 @@ public sealed class TemplateTests
     }
 
     [Fact]
+    public async Task Context_notice_is_projected_without_an_inline_error()
+    {
+        var language = JavaScriptLanguage.Create("sql", new EditorLanguage(new ContextNotice()));
+        const string text = "const query = sql`select value`;";
+        var source = new EditorDocument(text).Snapshot;
+        var result = await language.Analyzer!.AnalyzeAsync(source, Stop);
+        var item = Assert.Single(result.Notices);
+        Assert.Equal(new TextSpan(text.IndexOf("select", StringComparison.Ordinal), 6), item.Span);
+        Assert.Empty(result.Diagnostics);
+        Assert.Null(language.IndexDiagnostics(source, result.Diagnostics, Stop));
+    }
+
+    private sealed class ContextNotice : ILanguageAnalyzer
+    {
+        public ValueTask<LanguageAnalysis> AnalyzeAsync(TextSnapshot snapshot, CancellationToken cancellationToken) =>
+            new(new LanguageAnalysis { Notices = [new(new(0, 6), "Catalog unavailable", DiagnosticSeverity.Information)] });
+    }
+
+    [Fact]
+    public async Task Sql_keyword_action_preserves_host_interpolation_and_literal_text()
+    {
+        const string text = "const query = sql`select 'from' from products where id = ${id}`;";
+        var doc = new EditorDocument(text);
+        var provider = JavaScript().CodeActions!;
+        int start = text.IndexOf("select", StringComparison.Ordinal);
+        var changes = await provider.GetActionsAsync(doc.Snapshot, new(start, "select 'from' from products".Length), Stop);
+        var fix = Assert.Single(changes);
+        Assert.True(fix.TryApply(doc));
+        Assert.Equal("const query = sql`SELECT 'from' FROM products where id = ${id}`;", doc.GetText());
+        Assert.False(fix.TryApply(doc));
+        doc.Undo();
+        Assert.Equal(text, doc.GetText());
+    }
+
+    [Fact]
     public async Task SqlAndJavaScriptUseSeparateContexts()
     {
         const string text = "const productId = 7;\nconst q = sql`select p.| from products as p where p.id = ${productId}`;";

@@ -227,6 +227,7 @@ public sealed partial class CodeEditor : Control
         if (change.Property == ShowInlineDiagnosticsProperty) InvalidateVisual();
         if (change.Property == LanguageProperty && attached)
         {
+            layouts.SetHints();
             AnalyzeDocument(editing: false);
             UpdateViewport(Bounds.Size);
         }
@@ -255,6 +256,7 @@ public sealed partial class CodeEditor : Control
 
     private void BindDocument()
     {
+        layouts.SetHints();
         input.Cancel();
         input = new(this);
         if (session is not null)
@@ -293,6 +295,7 @@ public sealed partial class CodeEditor : Control
 
     private void DocumentChanged(TextChange change)
     {
+        layouts.SetHints();
         ResetNavigation();
         // A changed line count shifts all subsequent cached line indices.
         var last = change.Before.LineCount == change.After.LineCount
@@ -367,9 +370,15 @@ public sealed partial class CodeEditor : Control
         input.Moved();
     }
 
+    internal void SetHints(IEnumerable<(int Offset, string Text)>? items)
+    {
+        layouts.SetHints(Document, items);
+        InvalidateVisual();
+    }
+
     private LineLayouts.Row Row(VisualLine segment) =>
         layouts.Get(session!.Document, segment, horizontal.Value, viewportWidth, Colors.Ink, Highlighter,
-            Analysis is { Tokens.IsEmpty: false } ? tokenColors : null);
+            Analysis is { Tokens.IsEmpty: false } ? tokenColors : null, viewportWidth - Gutter - 4);
 
     /// <summary>Caret bounds relative to the control in device-independent pixels.</summary>
     public Rect CaretRect

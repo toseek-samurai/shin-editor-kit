@@ -24,6 +24,8 @@ For strict TypeScript bodies add `Shin.EditorKit.TypeScript.Runtime` and use
 See the [typed editor guide](https://github.com/toseek-samurai/shin-editor-kit/blob/main/docs/typescript.md).
 Plain JavaScript editing still needs no runtime.
 
+RC.12 recognizes local names introduced by nested destructuring. The TypeScript worker reuses unchanged host declarations across edits and sends a fresh binding when the context changes.
+
 ![JavaScript name completion inside an interpolated SQL template](https://raw.githubusercontent.com/toseek-samurai/shin-editor-kit/main/docs/js-bindings.png)
 
 [Function bodies, contracts and tagged templates](https://github.com/toseek-samurai/shin-editor-kit/blob/main/docs/embedding.md#javascript-function-bodies) · [Documentation](https://github.com/toseek-samurai/shin-editor-kit/tree/main/docs) · [Report an issue](https://github.com/toseek-samurai/shin-editor-kit/issues)

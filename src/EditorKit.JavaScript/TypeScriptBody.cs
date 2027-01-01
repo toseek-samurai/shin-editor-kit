@@ -57,11 +57,16 @@ public sealed record TypeScriptCallRule(string Path)
 public readonly record struct TypeScriptCall(TextSpan Span, JavaScriptFunction Function);
 
 /// <summary>Host operations on the TypeScript function body returned in EditorLanguage.Analyzer.</summary>
-public sealed class TypeScriptBody : ILanguageAnalyzer, ICompletionProvider, ISignatureHelpProvider, ISymbolNavigationProvider
+public sealed class TypeScriptBody : ILanguageAnalyzer, ICompletionProvider, ISignatureHelpProvider, ISymbolNavigationProvider, ITypeScriptHints
 {
     private readonly TypeScriptLanguageService service;
     private readonly JavaScriptContext context;
     private readonly TypeScriptBodyOptions options;
+    private readonly object binding = new();
+    private static readonly JsonSerializerOptions WireOptions = new()
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+    };
 
     internal TypeScriptBody(TypeScriptLanguageService service, JavaScriptContext context, TypeScriptBodyOptions options)
     {
@@ -74,26 +79,66 @@ public sealed class TypeScriptBody : ILanguageAnalyzer, ICompletionProvider, ISi
         this.options = options with { Schemas = schemas };
     }
 
-    private Task<JsonElement> Request(string op, TextSnapshot source, int offset, CancellationToken token)
+    Task<JsonElement> ITypeScriptHints.HintsAsync(TextSnapshot source, CancellationToken token) =>
+        Request("hints", source, 0, token);
+
+    Task<JsonElement> ITypeScriptHints.SymbolsAsync(TextSnapshot source, CancellationToken token) =>
+        Request("symbols", source, 0, token);
+
+    Task<JsonElement> ITypeScriptHints.DocumentationAsync(TextSnapshot source, int offset, CancellationToken token) =>
+        Request("documentation", source, offset, token);
+
+    internal Task<JsonElement> Request(string op, TextSnapshot source, int offset, CancellationToken token,
+        string? newName = null, int? length = null)
     {
         token.ThrowIfCancellationRequested();
         if ((uint)offset > source.Length || source.Length > FunctionBodyLanguage.MaxLength)
             return Task.FromResult(default(JsonElement));
-        static object Field(JavaScriptMember m) => new { m.Path, m.Key, m.Type, m.Required, m.AdditionalProperties, m.AmbientType };
-        return service.SendAsync(() => JsonSerializer.SerializeToUtf8Bytes(new
+        // The syntax walk checks local shadowing. Calls() resolves the names against
+        // this exact host in managed code; no declarations are needed for that walk.
+        if (op == "calls")
+            return service.SendAsync(null, _ => JsonSerializer.SerializeToUtf8Bytes(new { op, source = source.GetText() }), token);
+        return service.SendAsync(binding, include => JsonSerializer.SerializeToUtf8Bytes(new
         {
-            op, source = source.GetText(), offset,
+            op, source = source.GetText(), offset, newName, length,
+            host = include ? HostDeclarations() : null
+        }, WireOptions), token);
+    }
+
+    private readonly record struct Field(string Path, string? Key, string Type, bool Required,
+        bool? AdditionalProperties, string? AmbientType)
+    {
+        internal Field(JavaScriptMember m) : this(m.Path, m.Key, m.Type, m.Required, m.AdditionalProperties, m.AmbientType) { }
+    }
+
+    private object HostDeclarations()
+    {
+        // Large catalogs repeat the same option and result fields thousands of times.
+        // Intern only the wire representation, never hover text or host objects.
+        var fields = new List<Field>();
+        var ids = new Dictionary<Field, int>();
+        int Id(JavaScriptMember member)
+        {
+            var field = new Field(member);
+            if (ids.TryGetValue(field, out var id)) return id;
+            id = fields.Count;
+            ids.Add(field, id);
+            fields.Add(field);
+            return id;
+        }
+        var functions = context.DeclaredFunctions().Select(f => new
+        {
+            f.Path, f.ReturnType, f.IsAsync, results = f.Results.Select(Id).ToArray(),
+            parameters = f.Parameters.Select(p => new { optional = p.Optional, schemaType = p.SchemaType,
+                fields = p.Fields.Select(Id).ToArray() }).ToArray()
+        }).ToArray();
+        return new
+        {
             options = new { schemas = options.Schemas, output = options.OutputType,
-                allowVoid = options.AllowImplicitReturn, restricted = options.Restricted,
-                rules = op == "analyze" ? options.HostRules : null },
-            members = context.DeclaredMembers().Select(Field),
-            functions = context.DeclaredFunctions().Select(f => new
-            {
-                f.Path, f.ReturnType, f.IsAsync, results = f.Results.Select(Field),
-                parameters = f.Parameters.Select(p => new { optional = p.Optional, schemaType = p.SchemaType,
-                    fields = p.Fields.Select(Field) })
-            })
-        }), token);
+                allowVoid = options.AllowImplicitReturn, restricted = options.Restricted, rules = options.HostRules },
+            members = context.DeclaredMembers().Select(m => new Field(m)),
+            fields, functions
+        };
     }
 
     private static TextSpan Span(JsonElement item, int at = 0) => new(item[at].GetInt32(), item[at+1].GetInt32());
@@ -103,7 +148,7 @@ public sealed class TypeScriptBody : ILanguageAnalyzer, ICompletionProvider, ISi
     {
         var result = await Request("analyze", snapshot, 0, token).ConfigureAwait(false);
         if (result.ValueKind != JsonValueKind.Object)
-            return new() { Diagnostics = [new(default, snapshot.Length > FunctionBodyLanguage.MaxLength
+            return new() { HasDiagnosticReport = false, Diagnostics = [new(default, snapshot.Length > FunctionBodyLanguage.MaxLength
                 ? "TypeScript analysis size limit reached." : "TypeScript analysis unavailable.",
                 DiagnosticSeverity.Information) { Code = "ts.unavailable" }] };
         return new()

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GrammarRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</GrammarRid>
+    <GrammarRid Condition="'$(GrammarRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</GrammarRid>
+    <GrammarPrefix>lib</GrammarPrefix>
+    <GrammarSuffix>.so</GrammarSuffix>
+    <GrammarSuffix Condition="$(GrammarRid.StartsWith('osx-'))">.dylib</GrammarSuffix>
+    <GrammarPrefix Condition="$(GrammarRid.StartsWith('win-'))"></GrammarPrefix>
+    <GrammarSuffix Condition="$(GrammarRid.StartsWith('win-'))">.dll</GrammarSuffix>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EditorKit.Workspace/EditorKit.Workspace.csproj" />
+    <Compile Include="../../src/Shared/Text/SnapshotSplice.cs" Link="Shared/SnapshotSplice.cs" />
+    <PackageReference Include="TreeSitter.DotNet" ExcludeAssets="native;build" GeneratePathProperty="true" />
+    <!-- Never copy the complete cross-platform grammar collection to the host. -->
+    <GrammarLib Include="tree-sitter;tree-sitter-python;tree-sitter-rust;tree-sitter-go;tree-sitter-java;tree-sitter-ruby;tree-sitter-c-sharp" />
+    <Content Include="@(GrammarLib->'$(PkgTreeSitter_DotNet)/runtimes/$(GrammarRid)/native/$(GrammarPrefix)%(Identity)$(GrammarSuffix)')"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

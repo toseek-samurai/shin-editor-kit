@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable Condition="'$(WorkspaceLocalPack)' == 'true'">true</IsPackable>
+    <Title>Shin EditorKit: Workspace</Title>
+    <Description>Local workspace, language bindings and dependency graphs for Shin EditorKit.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/EditorKit.Core/EditorKit.Core.csproj" />
+  </ItemGroup>
+</Project>

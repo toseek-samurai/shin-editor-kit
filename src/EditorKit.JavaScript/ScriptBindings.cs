@@ -125,6 +125,7 @@ internal sealed class ScriptBindings(JavaScriptContext context)
             declaration.Init is AwaitExpression { Argument: CallExpression batch } &&
             batch.Callee is MemberExpression { Computed: false, Object: Identifier { Name: "Promise" },
                 Property: Identifier { Name: "all" } } &&
+            !Declared("Promise") && !context.HasRoot("Promise") &&
             batch.Arguments.Count == 1 && batch.Arguments[0] is ArrayExpression items &&
             !items.Elements.Any(item => item is SpreadElement))
         {
@@ -173,13 +174,43 @@ internal sealed class ScriptBindings(JavaScriptContext context)
 
     private void Assign(Node target, Binding? binding)
     {
-        if (target is Identifier id)
-            scopes.Peek()[id.Name] = binding is { Member.Length: <= 1024 } ? binding : null;
-        else if (target is ObjectPattern pattern)
+        if (target is Identifier single)
         {
-            foreach (var property in pattern.Properties)
-                if (property is Property { Computed: false, Key: Identifier key, Value: Identifier name })
-                    Assign(name, binding is { } parent ? Child(parent, key.Name) : null);
+            scopes.Peek()[single.Name] = binding is { Member.Length: <= 1024 } ? binding : null;
+            return;
+        }
+
+        // Even an unknown source, rest or default introduces local names. Only follow
+        // static object keys; the RHS of a default is not a declaration.
+        var pending = new Stack<(Node Target, Binding? Value)>();
+        pending.Push((target, binding));
+        while (pending.TryPop(out var next))
+        {
+            switch (next.Target)
+            {
+                case Identifier id:
+                    scopes.Peek()[id.Name] = next.Value is { Member.Length: <= 1024 } ? next.Value : null;
+                    break;
+                case ArrayPattern array:
+                    foreach (var item in array.Elements)
+                        if (item != null) pending.Push((item, null));
+                    break;
+                case ObjectPattern pattern:
+                    foreach (var entry in pattern.Properties)
+                        pending.Push((entry, next.Value));
+                    break;
+                case Property property:
+                    Binding? child = property is { Computed: false, Key: Identifier key } &&
+                        next.Value is { Member.Length: <= 1024 } parent ? Child(parent, key.Name) : null;
+                    pending.Push((property.Value, child));
+                    break;
+                case AssignmentPattern assignment:
+                    pending.Push((assignment.Left, null));
+                    break;
+                case RestElement rest:
+                    pending.Push((rest.Argument, null));
+                    break;
+            }
         }
     }
 }

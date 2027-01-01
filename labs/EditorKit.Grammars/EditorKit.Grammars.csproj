@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/EditorKit.Core/EditorKit.Core.csproj" />
+    <PackageReference Include="TextMateSharp.Grammars" />
+  </ItemGroup>
+</Project>

@@ -13,6 +13,16 @@ public readonly record struct Highlight(int Start, int Length, IBrush Brush);
 internal sealed class LineLayouts : ILineMetrics
 {
     private readonly Dictionary<int, Row> rows = new();
+    private Dictionary<int, LineInlays>? hints;
+    private static readonly IBrush LabelInk = Brush.Parse("#8CBBC4");
+    private static readonly IBrush LabelPaper = Brush.Parse("#203B4858");
+
+    internal void SetHints(EditorDocument? document = null, IEnumerable<(int Offset, string Text)>? items = null)
+    {
+        if (items == null && hints == null) return;
+        hints = items != null && document != null ? LineInlays.Group(document, items) : null;
+        Clear();
+    }
     internal static readonly FontFamily DefaultFamily = new(OperatingSystem.IsMacOS()
         ? "Menlo" : OperatingSystem.IsWindows() ? "Consolas" : "DejaVu Sans Mono, Liberation Mono, monospace");
     private Typeface face = new(DefaultFamily);
@@ -77,7 +87,8 @@ internal sealed class LineLayouts : ILineMetrics
     }
 
     public Row Get(EditorDocument doc, VisualLine segment, double offset, double width, IBrush foreground,
-        Func<string, IEnumerable<Highlight>>? highlight, Func<int, int, int, IEnumerable<Highlight>>? tokens)
+        Func<string, IEnumerable<Highlight>>? highlight, Func<int, int, int, IEnumerable<Highlight>>? tokens,
+        double available = double.PositiveInfinity)
     {
         int index = segment.Index, line = segment.Line;
         var (start, end, origin) = segment.Window(doc, offset, width, CellWidth);
@@ -85,11 +96,13 @@ internal sealed class LineLayouts : ILineMetrics
 
         if (rows.TryGetValue(index, out var cached))
         {
-            if (cached.Start == start && cached.End == end) return cached;
+            if (cached.Start == start && cached.End == end && (hints == null || cached.Available == available)) return cached;
             cached.Dispose();
         }
 
         string text = doc.GetLineSlice(line, start, end - start);
+        var labels = start == 0 && end == length ? hints?.GetValueOrDefault(line) : null;
+        if (labels != null && (length + labels.Width) * CellWidth > available) labels = null;
         List<ValueSpan<TextRunProperties>>? spans = null;
         var highlights = tokens?.Invoke(line, start, end);
         if (highlights is null && highlight is not null && length <= 4096)
@@ -103,15 +116,27 @@ internal sealed class LineLayouts : ILineMetrics
                 int to = Math.Min(end, token.Start + token.Length);
                 if (from >= to) continue;
                 var props = new GenericTextRunProperties(face, fontSize, foregroundBrush: token.Brush);
-                (spans ??= []).Add(new(from - start, to - from, props));
+                if (labels == null) (spans ??= []).Add(new(from - start, to - from, props));
+                else foreach (var range in labels.Ranges(from, to))
+                    (spans ??= []).Add(new(range.At, range.Length, props));
             }
         }
+        if (labels != null)
+        {
+            text = labels.Project(text);
+            var props = new GenericTextRunProperties(face, fontSize * .86, foregroundBrush: LabelInk, backgroundBrush: LabelPaper);
+            foreach (var label in labels.Labels)
+                (spans ??= []).Add(new(labels.Display(label.Column) - label.Text.Length, label.Text.Length, props));
+            spans!.Sort((a,b) => a.Start.CompareTo(b.Start));
+        }
         var layout = new TextLayout(text, face, fontSize, foreground, textStyleOverrides: spans);
-        return rows[index] = new(start, end, layout, Text((line + 1).ToString(), foreground), CellWidth, origin);
+        return rows[index] = new(start, end, layout, Text((line + 1).ToString(), foreground), CellWidth, origin, labels, available);
     }
 
-    internal sealed class Row(int start, int end, TextLayout text, TextLayout number, double cellWidth, double origin) : IDisposable
+    internal sealed class Row(int start, int end, TextLayout text, TextLayout number, double cellWidth, double origin,
+        LineInlays? labels, double available) : IDisposable
     {
+        public double Available => available;
         public int Start => start;
         public int End => end;
         public double Origin => origin;
@@ -139,14 +164,15 @@ internal sealed class LineLayouts : ILineMetrics
         public double X(int column)
         {
             if (column < Start || column > End || Start == End) return Origin + (column - Start) * cellWidth;
-            return Origin + Line.GetDistanceFromCharacterHit(new CharacterHit(column - Start));
+            return Origin + Line.GetDistanceFromCharacterHit(new CharacterHit(labels?.Display(column) ?? column - Start));
         }
 
         public int ColumnAt(double x)
         {
             if (Start == End) return Start;
             var hit = Line.GetCharacterHitFromDistance(x - Origin);
-            return Math.Clamp(Start + hit.FirstCharacterIndex + hit.TrailingLength, Start, End);
+            int at = hit.FirstCharacterIndex + hit.TrailingLength;
+            return Math.Clamp(labels?.Source(at) ?? Start + at, Start, End);
         }
 
         public IEnumerable<Rect> Bounds(int from, int to)
@@ -154,6 +180,13 @@ internal sealed class LineLayouts : ILineMetrics
             from = Math.Max(from, Start);
             to = Math.Min(to, End);
             if (to <= from) yield break;
+            if (labels != null)
+            {
+                foreach (var range in labels.Ranges(from, to))
+                    foreach (var part in Line.GetTextBounds(range.At, range.Length))
+                        yield return part.Rectangle;
+                yield break;
+            }
             foreach (var bounds in Line.GetTextBounds(from - Start, to - from))
                 yield return bounds.Rectangle;
         }

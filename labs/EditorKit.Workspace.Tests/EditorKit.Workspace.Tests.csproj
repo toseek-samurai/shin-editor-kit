@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EditorKit.Web/EditorKit.Web.csproj" />
+    <ProjectReference Include="../EditorKit.Files/EditorKit.Files.csproj" />
+    <ProjectReference Include="../EditorKit.TypeScriptProjects/EditorKit.TypeScriptProjects.csproj" />
+    <ProjectReference Include="../EditorKit.Grammars/EditorKit.Grammars.csproj" />
+    <ProjectReference Include="../EditorKit.TreeSitter/EditorKit.TreeSitter.csproj" />
+    <ProjectReference Include="../EditorKit.Workspace.Lsp/EditorKit.Workspace.Lsp.csproj" />
+    <ProjectReference Include="../../src/EditorKit.Sql/EditorKit.Sql.csproj" />
+    <PackageReference Include="Shin.EditorKit.TypeScript.Runtime" />
+    <PackageReference Include="xunit.v3.mtp-v2" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

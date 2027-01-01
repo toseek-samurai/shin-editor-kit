@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EditorKit.Web/EditorKit.Web.csproj" />
+    <ProjectReference Include="../EditorKit.Insights/EditorKit.Insights.csproj" />
+    <ProjectReference Include="../EditorKit.TypeScriptProjects/EditorKit.TypeScriptProjects.csproj" />
+    <ProjectReference Include="../EditorKit.Grammars/EditorKit.Grammars.csproj" />
+    <ProjectReference Include="../EditorKit.TreeSitter/EditorKit.TreeSitter.csproj" />
+    <ProjectReference Include="../EditorKit.Workspace.Lsp/EditorKit.Workspace.Lsp.csproj" />
+    <None Update="Assets/Python/*.py" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/EditorKit.Sql/EditorKit.Sql.csproj" />
+    <PackageReference Include="Shin.EditorKit.TypeScript.Runtime" />
+    <ProjectReference Include="../../src/EditorKit.Avalonia/EditorKit.Avalonia.csproj" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+</Project>

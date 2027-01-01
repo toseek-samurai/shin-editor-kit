@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- RC.12 adds LanguageAnalysis.Notices. Retire these two entries when the baseline advances. -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:EditorKit.Core.LanguageAnalysis.get_Notices</Target>
+    <Left>lib/net10.0/EditorKit.Core.dll</Left>
+    <Right>lib/net10.0/EditorKit.Core.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:EditorKit.Core.LanguageAnalysis.set_Notices(System.Collections.Immutable.ImmutableArray{EditorKit.Core.Diagnostic})</Target>
+    <Left>lib/net10.0/EditorKit.Core.dll</Left>
+    <Right>lib/net10.0/EditorKit.Core.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

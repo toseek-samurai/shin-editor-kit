@@ -186,6 +186,22 @@ public sealed partial class TypeScriptOutputTests
     }
 
     [Fact(Skip = Optional, SkipUnless = nameof(Configured))]
+    public async Task EmptyExitOnlyBorrowsItemsFromAnotherArrayAlternative()
+    {
+        var provider = Create();
+        var context = new JavaScriptContext([new("input.ready", "boolean") { Required = true }]);
+        async Task<JavaScriptOutput> Infer(string source) =>
+            Assert.IsType<JavaScriptOutput>(await provider.InferAsync(new EditorDocument(source).Snapshot, context, Token));
+        var result = await Infer("if (!input.ready) return []; return [{count: 3}];");
+        Assert.False(result.Incomplete);
+        Assert.Equal("number", result.Schema.GetProperty("items").GetProperty("properties")
+            .GetProperty("count").GetProperty("type").GetString());
+        Assert.True((await Infer("return [];")).Incomplete);
+        Assert.True((await Infer("if (!input.ready) return []; return 1;")).Incomplete);
+        Assert.True((await Infer("if (!input.ready) return [unknown()]; return [1];")).Incomplete);
+    }
+
+    [Fact(Skip = Optional, SkipUnless = nameof(Configured))]
     public async Task AnImplicitAnyParameterIsNotAProvenOutputType()
     {
         var source = new EditorDocument("const name = row => row.name; return name({name:'demo'});");

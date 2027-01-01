@@ -9,6 +9,11 @@
   <ItemGroup>
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />
     <PackageReference Include="Acornima" />
+    <InternalsVisibleTo Include="EditorKit.TypeScriptProjects" />
+    <InternalsVisibleTo Include="EditorKit.Workspace.Tests" />
+    <InternalsVisibleTo Include="EditorKit.Insights" />
+    <EmbeddedResource Include="TypeScriptHints.cjs" LogicalName="EditorKit.JavaScript.TypeScriptHints.cjs" />
+    <EmbeddedResource Include="TypeScriptEdits.cjs" LogicalName="EditorKit.JavaScript.TypeScriptEdits.cjs" />
     <EmbeddedResource Include="TypeScriptOutput.cjs" LogicalName="EditorKit.JavaScript.TypeScriptOutput.cjs" />
     <EmbeddedResource Include="TypeScriptService.cjs" LogicalName="EditorKit.JavaScript.TypeScriptService.cjs" />
     <EmbeddedResource Include="TypeScriptNative.cjs" LogicalName="EditorKit.JavaScript.TypeScriptNative.cjs" />

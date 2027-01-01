@@ -9,7 +9,7 @@ on the Windows control and samples. Use an interactive Windows desktop to run th
 
 ## Embed in WPF
 
-Reference [Shin.EditorKit.Wpf](https://www.nuget.org/packages/Shin.EditorKit.Wpf/1.0.0-rc.10)
+Reference [Shin.EditorKit.Wpf](https://www.nuget.org/packages/Shin.EditorKit.Wpf/1.0.0-rc.12)
 in a .NET 10 Windows application. A minimal project with JSON support:
 
 ```xml
@@ -20,8 +20,8 @@ in a .NET 10 Windows application. A minimal project with JSON support:
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Shin.EditorKit.Wpf" Version="[1.0.0-rc.10]" />
-    <PackageReference Include="Shin.EditorKit.Json" Version="[1.0.0-rc.10]" />
+    <PackageReference Include="Shin.EditorKit.Wpf" Version="[1.0.0-rc.12]" />
+    <PackageReference Include="Shin.EditorKit.Json" Version="[1.0.0-rc.12]" />
   </ItemGroup>
 </Project>
 ```

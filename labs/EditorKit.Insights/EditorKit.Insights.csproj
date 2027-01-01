@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../EditorKit.Workspace/EditorKit.Workspace.csproj" />
+    <ProjectReference Include="../../src/EditorKit.Avalonia/EditorKit.Avalonia.csproj" />
+    <ProjectReference Include="../../src/EditorKit.JavaScript/EditorKit.JavaScript.csproj" />
+    <PackageReference Include="Avalonia" />
+  </ItemGroup>
+</Project>

@@ -235,6 +235,8 @@ public sealed record LanguageAnalysis
     public ImmutableArray<SyntaxToken> Tokens { get; init; } = [];
     /// <summary>Problems for the current revision. Return them in source order.</summary>
     public ImmutableArray<Diagnostic> Diagnostics { get; init; } = [];
+    /// <summary>Contextual notices for a problems list. These do not create inline markers.</summary>
+    public ImmutableArray<Diagnostic> Notices { get; init; } = [];
     /// <summary>False when an empty list means diagnostics have not been supplied.</summary>
     public bool HasDiagnosticReport { get; init; } = true;
     /// <summary>Foldable regions with at least one interior line.</summary>

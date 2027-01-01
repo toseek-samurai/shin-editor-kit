@@ -89,6 +89,7 @@ public sealed class TextChange
         }
 
         public int Weight { get; }
+        internal EditorDocument.HistoryGroup? Group { get; init; }
         public int RangeCount => selections is null ? 0 : selections.Before.Ranges.Length + selections.After.Ranges.Length;
 
         public TextChange Replay(TextSnapshot current, bool reverse)

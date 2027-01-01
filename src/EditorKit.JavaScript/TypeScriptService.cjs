@@ -88,6 +88,20 @@ const kinds = { "comment":4, "string":1, "number":2, "keyword":3,
   "identifier":8, "class name":6, "enum name":6, "interface name":6,
   "type parameter name":6, "type alias name":6, "parameter name":7, "bigint":2,
   "regular expression":1 };
+
+// The worker stream is serialized. Only reuse the last acknowledged binding;
+// a switch, failed response or restarted process forces a complete host frame.
+let binding;
+function bind(host) {
+  const field = index => host.fields[index];
+  for (const fn of host.functions) {
+    fn.results = fn.results.map(field);
+    for (const parameter of fn.parameters) parameter.fields = parameter.fields.map(field);
+  }
+  const types = schemaTypes(host.options);
+  return { options: host.options, types, ambient: declarations(host, globals) };
+}
+
 function handle(r) {
   if (r.libraries) {
     service = project(r.libraries);
@@ -97,10 +111,11 @@ function handle(r) {
     };
     return true;
   }
-  const opt = r.options;
-  const types = schemaTypes(opt);
+  if (r.op === "calls") binding = {options:{allowVoid:false},types:{text:""},ambient:""};
+  else if (r.host) binding = bind(r.host);
+  const {options:opt, types, ambient} = binding;
   const returnType = opt.output && r.op !== "infer" ? ": Promise<" + opt.output + (opt.allowVoid ? " | void" : "") + ">" : "";
-  const prefix = "export {};\n" + types.text + "\n" + declarations(r, globals) +
+  const prefix = "export {};\n" + types.text + "\n" + ambient +
     "\nasync function __editorBody()" + returnType + " {\n";
   const text = prefix + r.source + "\n}";
   if (text.length > 2000000) throw Error();
@@ -110,6 +125,11 @@ function handle(r) {
     version++;
   }
   const start = prefix.length, end = start + r.source.length, at = start + r.offset;
+  if (r.op === "rename") return editorRename(service, file, at, r.newName, null, start, end, opt.rules);
+  if (r.op === "actions") return editorActions(service, file, at, r.length, start, end);
+  if (r.op === "hints") return editorHints(service, file, start, r.source.length);
+  if (r.op === "symbols") return editorSymbols(service, file, start, r.source.length, 512);
+  if (r.op === "documentation") return editorDocumentation(service, file, start, r.source.length, at);
   const span = s => [s.start-start, s.length];
   const inside = s => s && s.start >= start && s.start + s.length <= end;
   const present = ts.displayPartsToString;
@@ -150,7 +170,7 @@ function handle(r) {
   function issue(node, message, code=0) {
     issues.push({start:node.getStart(unit),length:node.getWidth(unit),messageText:message,code});
   }
-  const inspect = opt.rules && hostRules(opt.rules,unit,checker,start,issue);
+  const inspect = r.op === "analyze" && opt.rules && hostRules(opt.rules,unit,checker,start,issue);
   function visit(n) {
     if (inspect && !ts.isTypeNode(n)) inspect(n);
     if (ts.isCallExpression(n)) {

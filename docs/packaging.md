@@ -1,11 +1,14 @@
 # Shin EditorKit package verification and release checklist
 
-Shin EditorKit **1.0.0-rc.10** is a [published prerelease](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.10).
-The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/53042443781)
-built revision `5a62a8c`. The [publication workflow](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/53058538886)
+The candidate is **1.0.0-rc.12**. See the [release notes](package.md#rc12)
+and [public version list](https://www.nuget.org/packages/Shin.EditorKit.Core/#versions-body-tab).
+The comparison baseline is [1.0.0-rc.11](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.11).
+The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/53124455615)
+built revision `0eef2ee`. The [publication workflow](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/53125560609)
 published those packages, including the [TypeScript 7 checker](typescript.md). See [installation](package.md).
-The source tree targets **1.0.0-rc.11**. Neither the [previous beta builds](beta.md)
-nor the published RC.10 results qualify a new candidate. The [workflow](../.github/workflows/ci.yml) and the
+The [workspace experiments](../labs/README.md) are not part of the packages or
+the release matrix. Neither past releases nor the [previous beta builds](beta.md)
+qualify a new candidate. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
 a release, reserves an ID, requests publishing access or uploads to NuGet.
 
@@ -40,11 +43,11 @@ field still names HEAD. Never release such a build.
 ## API baseline
 
 Compare **all nine libraries**, including WPF, against the actual signed
-RC.10 archives published on nuget.org. Run from a clean candidate checkout:
+RC.11 archives published on nuget.org. Run from a clean candidate checkout:
 
 ```sh
-dotnet run --project eng/Packages -c Release -- pack artifacts/rc.11 --baseline artifacts/api-baseline --with-typescript
-dotnet run --project eng/Packages -c Release -- verify artifacts/rc.11 --with-typescript
+dotnet run --project eng/Packages -c Release -- pack artifacts/rc.12 --baseline artifacts/api-baseline --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/rc.12 --with-typescript
 ```
 
 `--baseline` names a cache separate from candidate output. The producer downloads
@@ -60,6 +63,9 @@ For the 1.0 freeze the SDK uses strict baseline validation in both directions,
 including parameter names. Review additions as well as removals. It does not guarantee source
 compatibility for every overload, binary binding in older hosts, or runtime
 behavior. Rebuild consumers. The asset-only runtime is verified separately.
+RC.12 adds `LanguageAnalysis.Notices`. The [two accessor entries](../src/EditorKit.Core/ApiAdditions.RC11.xml)
+apply only to Core versus RC.11. Remove the file and its project item when
+advancing the baseline. Do not generate or accept other exceptions in CI.
 Packing without `--baseline` is a local packaging check, not RC qualification.
 
 ## Optional TypeScript runtime

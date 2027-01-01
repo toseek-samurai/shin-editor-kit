@@ -1,0 +1,13 @@
+<Solution>
+  <Project Path="EditorKit.Files/EditorKit.Files.csproj" />
+  <Project Path="EditorKit.Insights/EditorKit.Insights.csproj" />
+  <Project Path="EditorKit.Workspace/EditorKit.Workspace.csproj" />
+  <Project Path="EditorKit.Workspace.Lsp/EditorKit.Workspace.Lsp.csproj" />
+  <Project Path="EditorKit.TypeScriptProjects/EditorKit.TypeScriptProjects.csproj" />
+  <Project Path="EditorKit.Web/EditorKit.Web.csproj" />
+  <Project Path="EditorKit.Grammars/EditorKit.Grammars.csproj" />
+  <Project Path="EditorKit.TreeSitter/EditorKit.TreeSitter.csproj" />
+  <Project Path="EditorKit.Workspace.Tests/EditorKit.Workspace.Tests.csproj" />
+  <Project Path="EditorKit.Workspace.Load/EditorKit.Workspace.Load.csproj" />
+  <Project Path="EditorKit.Workbench/EditorKit.Workbench.csproj" />
+</Solution>

@@ -4,8 +4,8 @@
 Neither Shin.EditorKit.Core nor Shin.EditorKit.Avalonia depends on a compiler or a SQL parser.
 
 ```xml
-<PackageReference Include="Shin.EditorKit.CSharp" Version="[1.0.0-rc.10]" />
-<PackageReference Include="Shin.EditorKit.Sql" Version="[1.0.0-rc.10]" />
+<PackageReference Include="Shin.EditorKit.CSharp" Version="[1.0.0-rc.12]" />
+<PackageReference Include="Shin.EditorKit.Sql" Version="[1.0.0-rc.12]" />
 ```
 
 ## C# with Roslyn
@@ -58,6 +58,15 @@ the returned span. Up to 31 peers are allowed. Each tree must belong to this com
 match its snapshot exactly. Recreate the language when peers change. URIs do not open files.
 This is not an MSBuild workspace or a solution-wide index. [Formatting](stage-7.md) uses
 Roslyn normalization and checks syntax equivalence; invalid input and directives are declined.
+
+## SQL keyword actions
+
+Starting with RC.12, use `language.CodeActions!.GetActionsAsync(snapshot, range, token)`
+on a SQL language or its containing JavaScript template. Use a zero-length
+range for the caret or a selection containing whole keywords. Show the returned
+proposals for review and call `fix.TryApply(document)` only on acceptance.
+Quoted strings, comments and host expressions are not case-converted.
+An action is bounded to 128 edits. A stale proposal does not modify the document.
 
 ## Supply SQL metadata
 

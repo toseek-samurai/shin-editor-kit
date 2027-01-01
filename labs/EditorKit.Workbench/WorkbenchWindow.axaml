@@ -1,0 +1,91 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:kit="using:EditorKit.Avalonia"
+        xmlns:insight="using:EditorKit.Insights"
+        x:Class="EditorKit.Workbench.WorkbenchWindow"
+        Title="Shin EditorKit / Workspace" Width="1130" Height="670"
+        MinWidth="740" MinHeight="440" Background="#15171D">
+    <Window.Styles>
+        <Style Selector="kit|CodeEditor">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TabSize" Value="2" />
+            <Setter Property="ShowInlineDiagnostics" Value="True" />
+            <Setter Property="WrapLines" Value="True" />
+        </Style>
+        <Style Selector="TabStripItem">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBlock.filename">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.kind">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="#80DDCE" />
+        </Style>
+        <Style Selector="Border.bar">
+            <Setter Property="Background" Value="#21242C" />
+            <Setter Property="BorderBrush" Value="#343945" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+        </Style>
+    </Window.Styles>
+    <Grid RowDefinitions="46,36,*,28">
+        <Border Classes="bar">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBlock Text="Shin EditorKit" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" />
+                    <StackPanel x:Name="WorkspaceTitle" Orientation="Horizontal" Spacing="12">
+                        <TextBlock Text="/" Foreground="#666E83" VerticalAlignment="Center"/>
+                        <TextBlock Text="Workspace" Foreground="#B6C2D3" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+                <TabStrip Grid.Column="2" x:Name="Mode" SelectedIndex="0">
+                    <TabStripItem Content="Web project" />
+                    <TabStripItem Content="Type contract" />
+                    <TabStripItem Content="Grammars" />
+                    <TabStripItem Content="TS project" />
+                    <TabStripItem x:Name="PythonTab" Content="Python" IsVisible="False" />
+                </TabStrip>
+            </Grid>
+        </Border>
+        <Grid Grid.Row="1" Grid.RowSpan="2" ColumnDefinitions="55*,4,45*" RowDefinitions="36,*">
+            <Border Classes="bar">
+                <DockPanel>
+                    <TextBlock x:Name="LeftKind" DockPanel.Dock="Right" Classes="kind" />
+                    <ComboBox x:Name="GrammarPicker" DockPanel.Dock="Right" IsVisible="False" MinWidth="112"
+                              FontSize="12" Padding="9,2" VerticalAlignment="Center"
+                              AutomationProperties.Name="Grammar sample" />
+                    <ComboBox x:Name="GrammarEngine" DockPanel.Dock="Right" IsVisible="False" Width="116"
+                              FontSize="12" Padding="9,2" Margin="0,0,6,0" VerticalAlignment="Center"
+                              SelectedIndex="0" AutomationProperties.Name="Syntax engine">
+                        <ComboBoxItem Content="Tree-sitter" />
+                        <ComboBoxItem Content="TextMate" />
+                    </ComboBox>
+                    <TextBlock x:Name="LeftName" Classes="filename" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+            </Border>
+            <Border Grid.Column="2" Classes="bar">
+                <DockPanel>
+                    <TextBlock x:Name="RightKind" DockPanel.Dock="Right" Classes="kind" />
+                    <TextBlock x:Name="RightName" Classes="filename"/>
+                </DockPanel>
+            </Border>
+            <kit:CodeEditor x:Name="LeftEditor" Grid.Row="1"/>
+            <GridSplitter Grid.Column="1" Grid.RowSpan="2" Background="#343945" ResizeDirection="Columns" />
+            <kit:CodeEditor x:Name="RightEditor" Grid.Column="2" Grid.Row="1"/>
+            <insight:ProjectBar x:Name="Navigation" Grid.Row="1" Grid.ColumnSpan="3" IsVisible="False"/>
+        </Grid>
+        <Border Grid.Row="3" Classes="bar" BorderThickness="0,1,0,0">
+            <DockPanel>
+                <TextBlock x:Name="ContextName" DockPanel.Dock="Right" Classes="kind"/>
+                <TextBlock x:Name="Status" FontSize="12" Foreground="#C4CDDA" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

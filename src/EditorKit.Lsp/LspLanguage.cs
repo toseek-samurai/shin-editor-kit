@@ -5,18 +5,20 @@ using Buffer = EditorKit.Lsp.LspSession.Buffer;
 
 namespace EditorKit.Lsp;
 
-internal sealed class LspLanguage(LspSession session, Buffer file, string[] legend, bool definition, bool references) :
+internal sealed class LspLanguage(LspSession session, Buffer file, string[] legend, bool definition, bool references, bool folding) :
     ILanguageAnalyzer, IVersionedDiagnostics, ICompletionProvider, ISignatureHelpProvider, ISymbolNavigationProvider, IRenameProvider, ICodeActionProvider
 {
-    private sealed record Report(TextSnapshot Basis, ImmutableArray<Diagnostic> Items);
+    private sealed record Report(TextSnapshot Basis, long Revision, ImmutableArray<Diagnostic> Items);
     private volatile Report? latest;
     public event Action<TextSnapshot>? DiagnosticsChanged;
 
     public ImmutableArray<Diagnostic> GetDiagnostics(TextSnapshot snapshot) =>
-        latest is { } report && report.Basis == snapshot ? report.Items : default;
+        latest is { } report && report.Basis == snapshot && report.Revision == session.Revision &&
+        session.IsSynchronized ? report.Items : default;
 
     internal void Publish(TextSnapshot snapshot, JsonElement incoming)
     {
+        long revision = session.Revision;
         if (incoming.ValueKind != JsonValueKind.Array) return;
         var items = ImmutableArray.CreateBuilder<Diagnostic>();
         foreach (var item in incoming.EnumerateArray().Take(200))
@@ -31,7 +33,7 @@ internal sealed class LspLanguage(LspSession session, Buffer file, string[] lege
                 { Code = item.String("code") is { Length: <= 128 } code ? code : null });
         }
         if (file.File.Document.Snapshot != snapshot) return;
-        latest = new(snapshot, [.. items.OrderBy(i => i.Span.Start)]);
+        latest = new(snapshot, revision, [.. items.OrderBy(i => i.Span.Start)]);
         DiagnosticsChanged?.Invoke(snapshot);
     }
 
@@ -50,7 +52,7 @@ internal sealed class LspLanguage(LspSession session, Buffer file, string[] lege
                 legend = [.. types.EnumerateArray().Select(t => t.GetString() ?? "")];
         }
         bool definition = Supports("definitionProvider"), references = Supports("referencesProvider");
-        var provider = new LspLanguage(session, file, legend, definition, references);
+        var provider = new LspLanguage(session, file, legend, definition, references, Supports("foldingRangeProvider"));
         return new(provider, Supports("completionProvider") ? provider : null)
         {
             Signatures = Supports("signatureHelpProvider") ? provider : null,
@@ -72,8 +74,19 @@ internal sealed class LspLanguage(LspSession session, Buffer file, string[] lege
                     .ConfigureAwait(false);
                 tokens = LspResults.Tokens(snapshot, result, legend, token);
             }
+            ImmutableArray<FoldRange> folds = [];
+            if (folding)
+            {
+                try
+                {
+                    var result = await rpc.RequestAsync("textDocument/foldingRange", new { textDocument = Identifier }, token)
+                        .ConfigureAwait(false);
+                    folds = LspResults.Folds(snapshot, result);
+                }
+                catch (StreamJsonRpc.RemoteInvocationException) { } // Keep tokens if the optional provider fails.
+            }
             var issues = GetDiagnostics(snapshot);
-            return new LanguageAnalysis { Tokens = tokens, HasDiagnosticReport = !issues.IsDefault,
+            return new LanguageAnalysis { Tokens = tokens, Folds = folds, HasDiagnosticReport = !issues.IsDefault,
                 Diagnostics = issues.IsDefault ? [] : issues };
         }, cancellationToken);
 

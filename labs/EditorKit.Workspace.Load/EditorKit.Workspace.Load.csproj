@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EditorKit.TypeScriptProjects/EditorKit.TypeScriptProjects.csproj" />
+    <ProjectReference Include="../EditorKit.TreeSitter/EditorKit.TreeSitter.csproj" />
+    <PackageReference Include="Shin.EditorKit.TypeScript.Runtime" />
+  </ItemGroup>
+</Project>

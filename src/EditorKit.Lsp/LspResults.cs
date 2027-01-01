@@ -6,6 +6,35 @@ namespace EditorKit.Lsp;
 
 internal static partial class LspResults
 {
+    internal const int MaxFolds = 2048;
+
+    internal static ImmutableArray<FoldRange> Folds(TextSnapshot snapshot, JsonElement reply)
+    {
+        if (reply.ValueKind != JsonValueKind.Array) return [];
+        var candidates = new List<FoldRange>();
+        foreach (var item in reply.EnumerateArray().Take(MaxFolds))
+        {
+            if (item.ValueKind != JsonValueKind.Object ||
+                !item.TryGetProperty("startLine", out var start) || start.ValueKind != JsonValueKind.Number ||
+                !item.TryGetProperty("endLine", out var end) || end.ValueKind != JsonValueKind.Number ||
+                !start.TryGetInt32(out int first) || !end.TryGetInt32(out int last) ||
+                first < 0 || last <= first || last >= snapshot.LineCount || last - first < 2) continue;
+            candidates.Add(new(first, last));
+        }
+
+        var folds = ImmutableArray.CreateBuilder<FoldRange>();
+        var outer = new Stack<int>();
+        foreach (var fold in candidates.OrderBy(f => f.FirstLine).ThenByDescending(f => f.LastLine))
+        {
+            if (folds.Count > 0 && folds[^1].FirstLine == fold.FirstLine) continue;
+            while (outer.Count > 0 && outer.Peek() <= fold.FirstLine) outer.Pop();
+            if (outer.Count > 0 && fold.LastLine > outer.Peek()) continue;
+            outer.Push(fold.LastLine);
+            folds.Add(fold);
+        }
+        return folds.ToImmutable();
+    }
+
     internal static readonly string[] TokenTypes =
     [
         "namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter",
@@ -118,7 +147,11 @@ internal static partial class LspResults
                 text = edit.String("newText");
             }
             if (text is not { Length: > 0 and <= 4096 }) continue;
-            var proposal = new CompletionItem(label.Trim(), range, text, item.String("detail") is { Length: <= 256 } d ? d : null);
+            string? detail = item.String("detail") is { Length: <= 256 } d ? d : null;
+            if (item.TryGetProperty("labelDetails", out var details) &&
+                details.String("description") is { Length: > 0 and <= 128 } origin && !origin.Any(char.IsControl))
+                detail = string.IsNullOrEmpty(detail) ? origin : $"{detail} / {origin}";
+            var proposal = new CompletionItem(label.Trim(), range, text, detail);
             if (format == 2)
             {
                 if (Snippet(proposal) is not { } parsed) continue;

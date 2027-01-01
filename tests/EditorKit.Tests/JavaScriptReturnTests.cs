@@ -106,7 +106,17 @@ public sealed class JavaScriptReturnTests
     [InlineData("return request.rows.map(x => x[request.name]);")]
     [InlineData("return Array.isArray(unknown) ? unknown : [];")]
     [InlineData("return unknown ?? [];")]
+    [InlineData("const Promise = custom; const [a] = await Promise.all([orders.fetch()]); return a.rows[0].id;")]
+    [InlineData("{ const [request] = await custom.load(); return request.name; }")]
     public void UnprovenTypesStayPartial(string code) => Assert.True(Infer(code).Incomplete);
+
+    [Fact]
+    public void NestedStaticDestructuringResolvesRenamedMembers()
+    {
+        var result = Infer("const {nested: {label: title}} = {nested: {label: request.name}}; return title;");
+        Assert.False(result.Incomplete);
+        Assert.Equal("string", result.Schema.GetProperty("type").GetString());
+    }
 
     [Fact]
     public void ArrayChainsPreserveTheItemAndIndexThroughAProjection()

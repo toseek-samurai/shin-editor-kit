@@ -26,6 +26,8 @@ public sealed class LspTests
         public object? Preview { get; set; }
         public object? Candidates { get; set; }
         public object? Actions { get; set; }
+        public object? Folds { get; set; }
+        public int FoldRequests { get; private set; }
         public bool Extended { get; set; }
         public bool Delayed { get; set; }
         public string Encoding { get; set; } = "utf-16";
@@ -44,6 +46,11 @@ public sealed class LspTests
             });
             Map("textDocument/codeAction", (JsonElement _) => JsonSerializer.SerializeToElement(Actions));
             Map("textDocument/completion", (JsonElement _) => JsonSerializer.SerializeToElement(Candidates));
+            Map("textDocument/foldingRange", (JsonElement _) =>
+            {
+                FoldRequests++;
+                return JsonSerializer.SerializeToElement(Folds);
+            });
             Map("textDocument/semanticTokens/full", (JsonElement _) => new { data = new[] { 0, 0, 3, 1, 0, 0, 4, 5, 0, 0 } });
             server.AddLocalRpcMethod("shutdown", () => { });
 
@@ -63,6 +70,7 @@ public sealed class LspTests
             capabilities = new
             {
                 positionEncoding = Encoding, textDocumentSync = Mode, renameProvider = true,
+                foldingRangeProvider = Folds != null,
                 definitionProvider = true, referencesProvider = true, codeActionProvider = true, completionProvider = new { },
                 semanticTokensProvider = new { full = true, legend = new { tokenTypes = new[] { "variable", "class" } } }
             }
@@ -119,13 +127,54 @@ public sealed class LspTests
         var args = await peer.Change.Task.WaitAsync(TimeSpan.FromSeconds(2), Stop);
         Assert.Equal(2, args.GetProperty("textDocument").GetProperty("version").GetInt32());
         var change = args.GetProperty("contentChanges")[0];
-        Assert.Equal(peer.Source.GetText(), change.GetProperty("text").GetString());
+        Assert.Equal(mode == 2 ? "  " : peer.Source.GetText(), change.GetProperty("text").GetString());
+        Assert.Equal(0, peer.FoldRequests);
         Assert.Equal(mode == 2, change.TryGetProperty("range", out var range));
         if (mode == 2)
         {
-            Assert.Equal(1, range.GetProperty("end").GetProperty("line").GetInt32());
+            Assert.Equal(0, range.GetProperty("end").GetProperty("line").GetInt32());
             Assert.Equal(0, range.GetProperty("end").GetProperty("character").GetInt32());
         }
+    }
+
+    [Theory]
+    [InlineData("x\r\ny", "x\ny", 0, 1, 1, 0, "\n")]
+    [InlineData("x\ny", "x\r\ny", 0, 1, 1, 0, "\r\n")]
+    [InlineData("x\r\ny", "x\ry", 0, 1, 1, 0, "\r")]
+    [InlineData("p\na\U0001F600b", "p\na\U0001F601b", 1, 1, 1, 3, "\U0001F601")]
+    [InlineData("p\na\U0001F600b", "p\na\U0001F600", 1, 3, 1, 4, "")]
+    public async Task Incremental_ranges_do_not_split_scalars_or_newlines(string oldText, string newText,
+        int row, int column, int endRow, int endColumn, string insert)
+    {
+        using var peer = new Peer();
+        var doc = new EditorDocument(oldText);
+        await using var client = await peer.OpenAsync(Stop, source: doc);
+        doc.Replace(default, doc.End, newText);
+        await client.GetLanguage(doc).Analyzer!.AnalyzeAsync(doc.Snapshot, Stop);
+        var change = (await peer.Change.Task.WaitAsync(TimeSpan.FromSeconds(2), Stop)).GetProperty("contentChanges")[0];
+        var range = change.GetProperty("range");
+        Assert.Equal((row, column), Read(range.GetProperty("start")));
+        Assert.Equal((endRow, endColumn), Read(range.GetProperty("end")));
+        Assert.Equal(insert, change.GetProperty("text").GetString());
+
+        static (int, int) Read(JsonElement p) => (p.GetProperty("line").GetInt32(), p.GetProperty("character").GetInt32());
+    }
+
+    [Fact]
+    public async Task Only_nested_bounded_folding_ranges_reach_the_view()
+    {
+        using var peer = new Peer { Folds = new object[]
+        {
+            new { startLine = 1, endLine = 3 }, new { startLine = 0, endLine = 4 },
+            new { startLine = 0, endLine = 3 }, new { startLine = 2, endLine = 5 },
+            new { startLine = 3, endLine = 4 }, new { startLine = 2, endLine = 6 },
+            new { startLine = 1, endLine = int.MinValue }, new { startLine = "1" }
+        }};
+        var doc = new EditorDocument("a {\n  b {\n    c;\n  }\n}\n");
+        await using var client = await peer.OpenAsync(Stop, source: doc);
+        var result = await client.GetLanguage(doc).Analyzer!.AnalyzeAsync(doc.Snapshot, Stop);
+        Assert.Equal(1, peer.FoldRequests);
+        Assert.Equal([new FoldRange(0, 4), new FoldRange(1, 3)], result.Folds);
     }
 
     [Fact]

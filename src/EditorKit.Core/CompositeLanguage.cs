@@ -52,7 +52,7 @@ public sealed class CompositeLanguage : ILanguageAnalyzer, ICompletionProvider, 
     public static EditorLanguage Create(Func<TextSnapshot, CancellationToken, LanguageLayout> parse, Func<char, bool> trigger)
     {
         var provider = new CompositeLanguage(parse, trigger);
-        return new(provider, provider) { Navigation = provider, Signatures = provider };
+        return new(provider, provider) { Navigation = provider, Signatures = provider, CodeActions = new ChildActions(provider) };
     }
 
     /// <inheritdoc/>
@@ -79,6 +79,7 @@ public sealed class CompositeLanguage : ILanguageAnalyzer, ICompletionProvider, 
             bool interleaved = false;
             var colors = ImmutableArray.CreateBuilder<SyntaxToken>();
             var problems = layout.Outer.Diagnostics.ToBuilder();
+            var notices = layout.Outer.Notices.ToBuilder();
             var folds = layout.Outer.Folds.ToBuilder();
             var scopes = ImmutableArray.CreateBuilder<LanguageSpan>();
             foreach (var region in layout.Regions)
@@ -106,18 +107,8 @@ public sealed class CompositeLanguage : ILanguageAnalyzer, ICompletionProvider, 
                     else
                         foreach (var part in map.Fragments(scope.Span)) scopes.Add(scope with { Span = part });
                 }
-                foreach (var d in result.Diagnostics)
-                {
-                    if (map.TryToHost(d.Span, out var span))
-                        problems.Add(d with
-                        {
-                            Span = span, Fix = TranslateFix(region, d.Fix),
-                            Alternatives = d.Alternatives.IsDefaultOrEmpty ? [] :
-                                [.. d.Alternatives.Select(f => TranslateFix(region, f)).OfType<QuickFix>()]
-                        });
-                    else if (map.Fragments(d.Span).FirstOrDefault() is { Length: > 0 } fragment)
-                        problems.Add(d with { Span = fragment, Fix = null, Alternatives = [] });
-                }
+                TranslateDiagnostics(region, result.Diagnostics, problems);
+                TranslateDiagnostics(region, result.Notices, notices);
                 foreach (var fold in result.Folds)
                 {
                     if (fold.FirstLine < 0 || fold.LastLine <= fold.FirstLine || fold.LastLine >= inner.LineCount) continue;
@@ -137,6 +128,7 @@ public sealed class CompositeLanguage : ILanguageAnalyzer, ICompletionProvider, 
             {
                 Tokens = colors.DrainToImmutable(),
                 Diagnostics = [.. problems.OrderBy(d => d.Span.Start)],
+                Notices = [.. notices.OrderBy(d => d.Span.Start)],
                 Folds = [.. folds.OrderBy(f => f.FirstLine)],
                 Languages = scopes.ToImmutable()
             };
@@ -260,6 +252,45 @@ public sealed class CompositeLanguage : ILanguageAnalyzer, ICompletionProvider, 
             Definition = result.Definition is { } definition ? Map(definition) : null,
             References = references.ToImmutable()
         };
+    }
+
+    private sealed class ChildActions(CompositeLanguage owner) : ICodeActionProvider
+    {
+        public async ValueTask<ImmutableArray<QuickFix>> GetActionsAsync(TextSnapshot snapshot, TextSpan range,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (snapshot.ProjectionDepth >= MaxDepth || !range.IsEditableIn(snapshot)) return [];
+            var layout = owner.cache.Get(snapshot, cancellationToken).Layout;
+            var child = Resolve(layout, range.Start, out int from);
+            if (child?.Language.CodeActions is not { } provider ||
+                !ReferenceEquals(Resolve(layout, range.End, out int to), child)) return [];
+            var map = child.Projection;
+            var local = new TextSpan(from, to - from);
+            if (!local.IsEditableIn(map.Content) || !map.TryToHost(local, out var original) || original != range) return [];
+            var actions = await provider.GetActionsAsync(map.Content, local, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (actions.IsDefaultOrEmpty) return [];
+            return [.. actions.Take(16).Select(fix => TranslateFix(child, fix)).OfType<QuickFix>()];
+        }
+    }
+
+    private static void TranslateDiagnostics(LanguageRegion region, ImmutableArray<Diagnostic> source,
+        ImmutableArray<Diagnostic>.Builder target)
+    {
+        var map = region.Projection;
+        foreach (var d in source)
+        {
+            if (map.TryToHost(d.Span, out var span))
+                target.Add(d with
+                {
+                    Span = span, Fix = TranslateFix(region, d.Fix),
+                    Alternatives = d.Alternatives.IsDefaultOrEmpty ? [] :
+                        [.. d.Alternatives.Select(f => TranslateFix(region, f)).OfType<QuickFix>()]
+                });
+            else if (map.Fragments(d.Span).FirstOrDefault() is { Length: > 0 } fragment)
+                target.Add(d with { Span = fragment, Fix = null, Alternatives = [] });
+        }
     }
 
     private static QuickFix? TranslateFix(LanguageRegion region, QuickFix? fix)

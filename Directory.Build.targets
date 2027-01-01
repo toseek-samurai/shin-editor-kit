@@ -12,7 +12,7 @@
 
   <PropertyGroup Condition="'$(EditorKitBaselineDirectory)' != '' and '$(IsPackable)' == 'true'">
     <PackageValidationBaselinePath>$(EditorKitBaselineDirectory)/$(PackageId).$(EditorKitBaselineVersion).nupkg</PackageValidationBaselinePath>
-    <!-- Freeze the 1.0 surface against RC.10, including accidental public additions. -->
+    <!-- Freeze the 1.0 surface against RC.11, including accidental public additions. -->
     <EnableStrictModeForBaselineValidation>true</EnableStrictModeForBaselineValidation>
   </PropertyGroup>
   <Target Name="CheckEditorKitBaseline" BeforeTargets="RunPackageValidation"

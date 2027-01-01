@@ -156,7 +156,7 @@ with its runtime. For a downloaded CI artifact replace the directory below
 with the extracted folder containing `SHA256SUMS`. Do not repack it.
 
 ```sh
-dotnet run --project eng/Packages -c Release -- verify artifacts/rc.11 --soak-seconds 1800 --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/rc.12 --soak-seconds 1800 --with-typescript
 ```
 
 This adds an isolated [console consumer](../benchmarks/EditorKit.TypeScriptSoak)

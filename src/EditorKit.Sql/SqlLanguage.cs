@@ -21,7 +21,7 @@ public static class SqlLanguage
         ArgumentNullException.ThrowIfNull(validators);
         foreach (var rule in validators) ArgumentNullException.ThrowIfNull(rule);
         var provider = new Provider(new Schema(catalog), validators.ToArray());
-        return new(provider, provider);
+        return new(provider, provider) { CodeActions = provider };
     }
 
     /// <summary>Local completion followed by an optional host lookup on an explicit command.
@@ -96,11 +96,39 @@ public static class SqlLanguage
         public LanguageAnalysis? Validated;
     }
 
-    private sealed class Provider(Schema schema, ISqlValidator[] rules) : ILanguageAnalyzer, ISqlCompletionProvider
+    private sealed class Provider(Schema schema, ISqlValidator[] rules) : ILanguageAnalyzer, ISqlCompletionProvider, ICodeActionProvider
     {
         private readonly LanguageRevisionCache<Revision> cache = new((source, token) => Parse(source, schema, token));
 
         public bool IsTrigger(char typed) => typed is '.' or ':' or '_' || char.IsLetterOrDigit(typed);
+
+        public ValueTask<ImmutableArray<QuickFix>> GetActionsAsync(TextSnapshot snapshot, TextSpan range, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!range.Fits(snapshot.Length)) return new(ImmutableArray<QuickFix>.Empty);
+            var revision = cache.Get(snapshot, token);
+            if (revision.Scope == null) return new(ImmutableArray<QuickFix>.Empty);
+            var upper = new List<TextEdit>();
+            var lower = new List<TextEdit>();
+            foreach (var item in revision.Base.Tokens)
+            {
+                token.ThrowIfCancellationRequested();
+                var span = item.Span;
+                if (item.Kind != TokenKind.Keyword || !(range.Length == 0 ? span.Contains(range.Start) :
+                    span.Start >= range.Start && span.End <= range.End)) continue;
+                var from = snapshot.GetPoint(span.Start);
+                var to = snapshot.GetPoint(span.End);
+                string word = snapshot.GetText(from, to);
+                if (!Part.Keyword(word)) continue;
+                if (word.ToUpperInvariant() != word) upper.Add(new(from, to, word.ToUpperInvariant()));
+                if (word.ToLowerInvariant() != word) lower.Add(new(from, to, word.ToLowerInvariant()));
+                if (upper.Count > 128 || lower.Count > 128) return new(ImmutableArray<QuickFix>.Empty);
+            }
+            var result = ImmutableArray.CreateBuilder<QuickFix>();
+            if (upper.Count > 0) result.Add(new("Uppercase keywords", snapshot, upper.ToArray()));
+            if (lower.Count > 0) result.Add(new("Lowercase keywords", snapshot, lower.ToArray()));
+            return new(result.ToImmutable());
+        }
 
         public SqlNameLookup? GetLookup(CompletionRequest request, CancellationToken cancellationToken)
         {

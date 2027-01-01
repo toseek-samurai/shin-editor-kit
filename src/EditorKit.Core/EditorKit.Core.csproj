@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="EditorKit.Workspace" />
+    <ApiCompatSuppressionFile Include="ApiAdditions.RC11.xml" Condition="'$(EditorKitBaselineVersion)' == '1.0.0-rc.11'" />
+  </ItemGroup>
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

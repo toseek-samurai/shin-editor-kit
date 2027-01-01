@@ -29,6 +29,7 @@ public sealed class FunctionBodyTests
     [Theory]
     [InlineData("return env.region?.", "code")]
     [InlineData("const {region: r} = env; r.", "code")]
+    [InlineData("const {orders: rows} = request; rows[0].", "price")]
     [InlineData("const user = request.user; user.", "email")]
     [InlineData("const order = request.orders?.[0]; order.", "price")]
     [InlineData("return await portal.orders.", "load")]
@@ -54,9 +55,22 @@ public sealed class FunctionBodyTests
     [InlineData("const env = {}; env.region.")]
     [InlineData("if (true) { const x = request.user; } x.")]
     [InlineData("const [a] = await Promise.all([...other]); a.")]
+    [InlineData("const Promise = custom; const [a] = await Promise.all([portal.orders.load(request)]); a.")]
+    [InlineData("{ const [request] = await custom.load(); request.")]
+    [InlineData("const {a: {request = other}} = x; request.")]
+    [InlineData("const [head, ...request] = list; request.")]
+    [InlineData("const {[which]: request} = x; request.")]
     [InlineData("await portal.orders.load({ limit: 1, shop: {}, ")]
     [InlineData("await portal.orders.load({}, { deadline: 1, ")]
     public async Task DoesNotInventBindings(string source) => Assert.Empty(await Complete(source));
+
+    [Fact]
+    public async Task NestedObjectAliasesKeepTheirHostPath()
+    {
+        var context = new JavaScriptContext([new("env.user.contact.email", "string")]);
+        var items = await Complete("const {user: {contact: person}} = env; person.", context);
+        Assert.Equal("email", Assert.Single(items).Label);
+    }
 
     [Fact]
     public async Task LiteralKeysAndCallsAreSingleUndoSteps()

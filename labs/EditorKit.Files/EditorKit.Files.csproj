@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../EditorKit.Workspace/EditorKit.Workspace.csproj" />
+    <PackageReference Include="Ignore" />
+    <InternalsVisibleTo Include="EditorKit.Workspace.Tests" />
+    <InternalsVisibleTo Include="EditorKit.TypeScriptProjects" />
+  </ItemGroup>
+</Project>

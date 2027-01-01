@@ -1,7 +1,7 @@
 namespace EditorKit.Core;
 
 /// <summary>One writer owns the document and history. Workers read immutable snapshots.</summary>
-public sealed class EditorDocument
+public sealed partial class EditorDocument
 {
     private const int HistoryLimit = 512;
     private const int HistoryRanges = 262_144;
@@ -60,9 +60,9 @@ public sealed class EditorDocument
     /// <summary>First line ending in the initial text, or LF for a single-line document.</summary>
     public string NewLine { get; }
     /// <summary>Whether a retained transaction can be undone.</summary>
-    public bool CanUndo => undo.Count != 0;
+    public bool CanUndo => Ready(reverse: true);
     /// <summary>Whether an undone transaction can be replayed.</summary>
-    public bool CanRedo => redo.Count != 0;
+    public bool CanRedo => Ready(reverse: false);
     /// <summary>Whether the current history state differs from the last saved state.</summary>
     public bool IsModified => Snapshot.State != savedState;
     /// <summary>Insertion point after the last character.</summary>
@@ -123,10 +123,19 @@ public sealed class EditorDocument
     // touching the selection, history or subscribers, including at a text join.
     internal bool TryApplySuggestion(TextSnapshot basis, ReadOnlySpan<TextEdit> edits, ReadOnlySpan<TextSpan> stops = default)
     {
+        if (!TryPrepare(basis, edits, out var change, out var replacements)) return false;
+        foreach (var selection in stops)
+            if (!selection.IsEditableIn(change?.After ?? basis)) return false;
+        if (change is not null) Commit(change, replacements);
+        return change is not null || !stops.IsEmpty;
+    }
+
+    private bool TryPrepare(TextSnapshot basis, ReadOnlySpan<TextEdit> edits, out TextChange? change, out string[]? replacements)
+    {
+        change = null;
+        replacements = null;
         if (IsReadOnly || publishing || basis != current || edits.IsEmpty) return false;
         int remaining = HistoryCharacters;
-        TextChange? change;
-        string[]? replacements;
         try
         {
             foreach (var edit in edits)
@@ -140,10 +149,7 @@ public sealed class EditorDocument
         }
         catch (ArgumentException) { return false; }
 
-        foreach (var selection in stops)
-            if (!selection.IsEditableIn(change?.After ?? basis)) return false;
-        if (change is not null) Commit(change, replacements);
-        return change is not null || !stops.IsEmpty;
+        return true;
     }
 
     private static TextChange? Prepare(TextSnapshot basis, ReadOnlySpan<TextEdit> edits, out string[]? replacements)
@@ -193,7 +199,12 @@ public sealed class EditorDocument
 
     private void Commit(TextChange change, string[]? replacements)
     {
-        var entry = new TextChange.HistoryEntry(change, replacements);
+        Record(new(change, replacements));
+        Publish(change);
+    }
+
+    private void Record(TextChange.HistoryEntry entry)
+    {
         redo.Clear();
         undo.AddLast(entry);
         historySize += entry.Weight;
@@ -204,35 +215,41 @@ public sealed class EditorDocument
             historyRanges -= undo.First.Value.RangeCount;
             undo.RemoveFirst();
         }
-        Publish(change);
     }
 
     /// <summary>Restore the preceding retained revision, returning its edit endpoint or null.</summary>
-    public TextPoint? Undo()
+    public TextPoint? Undo() => Replay(reverse: true);
+
+    /// <summary>Replay a retained edit, returning its endpoint or null.</summary>
+    public TextPoint? Redo() => Replay(reverse: false);
+
+    private TextPoint? Replay(bool reverse)
     {
         EnsureWritable();
-        if (undo.Last is not { Value: var edit }) return null;
-        var change = edit.Replay(current, reverse: true);
-        undo.RemoveLast();
-        historySize -= edit.Weight;
-        historyRanges -= edit.RangeCount;
-        redo.Push(edit);
+        if (Top(reverse) is not { } edit) return null;
+        if (edit.Group != null) return edit.Group.Replay(this, reverse);
+        var change = edit.Replay(current, reverse);
+        MoveHistory(edit, reverse);
         Publish(change);
         return change.NewEnd;
     }
 
-    /// <summary>Replay a retained edit, returning its endpoint or null.</summary>
-    public TextPoint? Redo()
+    private void MoveHistory(TextChange.HistoryEntry edit, bool reverse)
     {
-        EnsureWritable();
-        if (!redo.TryPeek(out var edit)) return null;
-        var change = edit.Replay(current, reverse: false);
-        redo.Pop();
-        undo.AddLast(edit);
-        historySize += edit.Weight;
-        historyRanges += edit.RangeCount;
-        Publish(change);
-        return change.NewEnd;
+        if (reverse)
+        {
+            undo.RemoveLast();
+            historySize -= edit.Weight;
+            historyRanges -= edit.RangeCount;
+            redo.Push(edit);
+        }
+        else
+        {
+            redo.Pop();
+            undo.AddLast(edit);
+            historySize += edit.Weight;
+            historyRanges += edit.RangeCount;
+        }
     }
 
     private void EnsureWritable()

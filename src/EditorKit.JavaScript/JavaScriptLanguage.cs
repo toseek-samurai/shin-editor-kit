@@ -68,6 +68,16 @@ public static class JavaScriptLanguage
             while (nodes.TryPop(out var node))
             {
                 cancellation.ThrowIfCancellationRequested();
+                // Publish actual binding names. A template tag after '=' is not a declaration.
+                var binding = node switch
+                {
+                    VariableDeclarator { Id: Identifier id } => id,
+                    FunctionDeclaration { Id: Identifier id } => id,
+                    ClassDeclaration { Id: Identifier id } => id,
+                    _ => null
+                };
+                if (binding != null && binding.End <= snapshot.Length)
+                    tokens.Add(new(new(binding.Start, binding.End - binding.Start), Kind.Variable));
                 if (node is TaggedTemplateExpression { Tag: Identifier name } tagged && name.Name == tag)
                 {
                     if (regions.Count >= 64)

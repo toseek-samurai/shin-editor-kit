@@ -145,7 +145,7 @@ internal static class Consumers
             start.ArgumentList.Add(suite);
         }
         string report = Path.Combine(output, "sql-limited.xml");
-        start.ArgumentList.Add("-xml");
+        start.ArgumentList.Add("-result-xml");
         start.ArgumentList.Add(report);
         using var process = Process.Start(start)!;
         if (!process.WaitForExit(TimeSpan.FromMinutes(2)))

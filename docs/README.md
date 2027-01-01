@@ -18,12 +18,17 @@ sharing a document or replacing a provider while a request is in flight.
 
 ## Teach the editor about your application
 
+For experimental project-wide bindings, selector navigation and additional
+syntax grammars, see the separate [Workspace lab](../labs/README.md) and its
+[incremental Tree-sitter adapter](../labs/EditorKit.TreeSitter/README.md).
+
 - [JSON schemas](stage-3.md#use-json-in-a-host): describe fields, suggest allowed values and report errors.
 - [SQL metadata](stage-5.md#supply-sql-metadata): select a dialect, supply catalogs [on demand](embedding.md#on-demand-database-names) and attach a [PostgreSQL plan](stage-5.md#postgresql-query-plans).
 - [JavaScript](embedding.md#javascript-function-bodies): define globals, functions and [return contracts](embedding.md#return-contracts). Add [TypeScript inference](embedding.md#optional-typescript-inference) only for explicit checks.
 - [TypeScript](typescript.md): bind named schemas, check async bodies with the native compiler and supply rules for host APIs.
 - [Language injections](stage-4.md): route Markdown fences and tagged templates to other providers.
 - [C# with Roslyn](stage-5.md#c-with-roslyn) and [local LSP sessions](lsp.md): choose in-process or external analysis.
+- [Workspace SDK with Pyright](../labs/EditorKit.Workspace.Lsp/README.md): try cross-file navigation, versioned diagnostics and reviewed imports in the source lab.
 - [Your own provider](embedding.md#write-a-provider): add suggestions, [diagnostics](embedding.md#display-diagnostics) and [undoable fixes](embedding.md#offer-explicit-fixes). See [Orbit](../samples/EditorKit.Orbit).
 
 ## Evaluate a build

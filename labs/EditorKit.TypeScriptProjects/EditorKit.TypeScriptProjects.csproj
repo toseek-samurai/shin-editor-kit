@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../EditorKit.Workspace/EditorKit.Workspace.csproj" />
+    <ProjectReference Include="../EditorKit.Files/EditorKit.Files.csproj" />
+    <ProjectReference Include="../../src/EditorKit.JavaScript/EditorKit.JavaScript.csproj" />
+    <EmbeddedResource Include="Project.cjs" LogicalName="Project.cjs" />
+    <EmbeddedResource Include="FileImports.cjs" LogicalName="FileImports.cjs" />
+    <EmbeddedResource Include="ModuleSettings.cjs" LogicalName="ModuleSettings.cjs" />
+    <EmbeddedResource Include="CatalogDiagnostics.cjs" LogicalName="CatalogDiagnostics.cjs" />
+  </ItemGroup>
+</Project>

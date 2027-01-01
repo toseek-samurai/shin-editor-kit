@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using EditorKit.Core;
+using EditorKit.Shared;
 using StreamJsonRpc;
 
 namespace EditorKit.Lsp;
@@ -39,27 +40,35 @@ public sealed class LspSession : IAsyncDisposable
             if (snapshot == sent?.Snapshot) return;
             if (snapshot.Length > MaxUnits) throw new InvalidOperationException("LSP document size limit exceeded.");
             int version = checked(Version + 1);
-            var text = snapshot.GetText();
             var before = sent;
-            sent = new(snapshot, version);
             if (before is null)
             {
+                sent = new(snapshot, version);
                 await channel.NotifyAsync("textDocument/didOpen", new
                 {
-                    textDocument = new { uri = uri.AbsoluteUri, languageId = file.LanguageId, version, text }
+                    textDocument = new { uri = uri.AbsoluteUri, languageId = file.LanguageId, version, text = snapshot.GetText() }
                 }, token).ConfigureAwait(false);
             }
             else
             {
-                // Replacing the previous range also covers skipped revisions and undo.
-                object change = incremental
-                    ? new { range = new { start = Position(default), end = Position(before.Snapshot.End) }, text }
-                    : new { text };
+                object change = incremental ? Increment(before.Snapshot, snapshot, token) : new { text = snapshot.GetText() };
+                sent = new(snapshot, version);
                 await channel.NotifyAsync("textDocument/didChange", new
                 {
                     textDocument = new { uri = uri.AbsoluteUri, version }, contentChanges = new[] { change }
                 }, token).ConfigureAwait(false);
             }
+        }
+
+        private static object Increment(TextSnapshot before, TextSnapshot after, CancellationToken token)
+        {
+            var edit = SnapshotSplice.Between(before, after, token);
+            var start = before.GetPoint(edit.Start);
+            return new
+            {
+                range = new { start = Position(start), end = Position(before.GetPoint(edit.OldEnd)) },
+                text = after.GetText(start, after.GetPoint(edit.NewEnd))
+            };
         }
 
         internal static object Position(TextPoint point) => new { line = point.Line, character = point.Column };
@@ -71,7 +80,11 @@ public sealed class LspSession : IAsyncDisposable
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private readonly SemaphoreSlim gate = new(1);
     private readonly CancellationTokenSource stopping = new();
+    /// <summary>Whether the host opted into local edit proposals for this session.</summary>
     internal bool EnableEditProposals { get; }
+    private long revision;
+    internal long Revision => Interlocked.Read(ref revision);
+    internal bool IsSynchronized => files.Values.All(f => f.File.Document.Snapshot == f.Current?.Snapshot);
     private readonly TimeSpan timeout;
     private readonly LspConnection channel;
     private bool incremental;
@@ -98,7 +111,22 @@ public sealed class LspSession : IAsyncDisposable
             var uri = new Uri(Path.GetFullPath(file.RelativePath, workspace.RootDirectory));
             files.Add(uri.AbsoluteUri, new(uri, file));
         }
+        Documents = files.Values.ToImmutableDictionary(b => b.Uri, b => b.File);
         channel = connect();
+    }
+
+    /// <summary>Exact host-approved URI mapping. Never extended by server replies.</summary>
+    internal ImmutableDictionary<Uri, LspDocument> Documents { get; }
+
+    /// <summary>Flush pending changes without asking the server for tokens or folding.
+    /// Useful when syntax is local and the server sends versioned diagnostics.</summary>
+    internal async ValueTask SynchronizeAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var pending = files.Values.FirstOrDefault(b => b.Current?.Snapshot != b.File.Document.Snapshot);
+        if (pending == null) return;
+        await QueryAsync(pending, pending.File.Document.Snapshot, false,
+            static (_, _) => Task.FromResult(true), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Launch an explicitly selected executable without a shell. A separate process is not a sandbox.</summary>
@@ -150,7 +178,8 @@ public sealed class LspSession : IAsyncDisposable
                 textDocument = new
                 {
                     publishDiagnostics = new { versionSupport = true },
-                    completion = new { completionItem = new { snippetSupport = EnableEditProposals } },
+                    foldingRange = new { lineFoldingOnly = true, rangeLimit = LspResults.MaxFolds },
+                    completion = new { completionItem = new { snippetSupport = EnableEditProposals, labelDetailsSupport = true } },
                     codeAction = new { codeActionLiteralSupport = new { codeActionKind = new { valueSet = new[] { "quickfix" } } } },
                     signatureHelp = new { signatureInformation = new { parameterInformation = new { labelOffsetSupport = true } } },
                     semanticTokens = new
@@ -214,15 +243,16 @@ public sealed class LspSession : IAsyncDisposable
         {
             if (file.File.Document.Snapshot != snapshot) return unavailable;
             await channel.DrainAsync(request.Token).ConfigureAwait(false);
+            if (!IsSynchronized) Interlocked.Increment(ref revision);
             foreach (var entry in files.Values)
             {
                 request.Token.ThrowIfCancellationRequested();
                 await entry.SynchronizeAsync(channel, incremental, deadline.Token).ConfigureAwait(false);
             }
-            if (file.Sent != snapshot || !Current()) return unavailable;
+            if (file.Sent != snapshot || !IsSynchronized) return unavailable;
             T result = await query(channel, request.Token).ConfigureAwait(false);
             request.Token.ThrowIfCancellationRequested();
-            return Current() ? result : unavailable;
+            return IsSynchronized ? result : unavailable;
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested && !stopping.IsCancellationRequested)
         {
@@ -236,8 +266,6 @@ public sealed class LspSession : IAsyncDisposable
             throw;
         }
         finally { gate.Release(); }
-
-        bool Current() => files.Values.All(f => f.File.Document.Snapshot == f.Sent);
     }
 
     private async ValueTask AbortAsync()

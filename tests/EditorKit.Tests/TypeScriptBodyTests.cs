@@ -123,6 +123,39 @@ public sealed partial class TypeScriptOutputTests
     }
 
     [Fact(Skip = Optional, SkipUnless = nameof(Configured))]
+    public async Task LargeCatalogKeepsLastEntryAndHandlesCallsAndBindingChanges()
+    {
+        using var service = new TypeScriptLanguageService(() => Create());
+        TypeScriptBody Bind(string type)
+        {
+            var functions = Enumerable.Range(0, 1500).Select(i => new JavaScriptFunction(
+                $"catalog.accounts.section{i}.fetchRecord", "object",
+                [new("input", [new("value","number"){Required=true}]),
+                 new("options", [new("timeout","number"), new("region","string"), new("headers","object")], Optional:true)],
+                [new("value",type){Required=true},new("meta.status","number"),new("meta.more","boolean")], IsAsync:true));
+            var labels = Enumerable.Range(0,1500).Select(i =>
+                new JavaScriptMember($"catalog.accounts.section{i}", "record"){Required=true});
+            return Assert.IsType<TypeScriptBody>(service.CreateFunctionBody(new(labels,functions)).Analyzer);
+        }
+        var numbers = Bind("number");
+        var strings = Bind("string");
+        var text = new EditorDocument("const n: number = (await catalog.accounts.section1499.fetchRecord({value:1})).value; return n;").Snapshot;
+        async Task CheckNumbers()
+        {
+            var check = await numbers.AnalyzeAsync(text,Token);
+            Assert.NotEmpty(check.Tokens);
+            Assert.Empty(check.Diagnostics);
+        }
+        await CheckNumbers();
+        var prefix = new EditorDocument("catalog.accounts.section1499.fe").Snapshot;
+        Assert.Contains(await numbers.CompleteAsync(new(prefix,prefix.Length),Token), item => item.Label=="fetchRecord");
+        Assert.Equal("catalog.accounts.section1499.fetchRecord", Assert.Single(await numbers.CallsAsync(text,Token)).Function.Path);
+        await CheckNumbers();
+        Assert.Contains((await strings.AnalyzeAsync(text,Token)).Diagnostics, d => d.Code=="TS2322");
+        await CheckNumbers();
+    }
+
+    [Fact(Skip = Optional, SkipUnless = nameof(Configured))]
     public async Task TypedCompletionsAndStaticCallsRespectContextChangesAndCancellation()
     {
         using var service = new TypeScriptLanguageService(() => Create());

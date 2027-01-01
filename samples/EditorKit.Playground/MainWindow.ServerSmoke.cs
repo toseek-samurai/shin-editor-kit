@@ -38,6 +38,7 @@ public sealed partial class MainWindow
         TextPoint At(string marker) => original.GetPoint(text.IndexOf(marker, StringComparison.Ordinal));
         await Until(() => ViewA.Analysis?.Tokens.Any(t => t.Kind == TokenKind.Function) == true, "clangd semantic tokens");
         await Until(() => ViewA.Analysis?.HasDiagnosticReport == true, "clangd publishes versioned reports");
+        Check(ViewA.Analysis!.Folds.Any(f => f.FirstLine == 2 && f.LastLine >= 10), "clangd function folding");
         var symbol = At("total");
         ViewA.Select(symbol, symbol);
         Press(ViewA, Key.F2);
@@ -78,6 +79,6 @@ public sealed partial class MainWindow
         Press(ViewA, Key.F12);
         await Until(() => current.Name == "pricing.hpp" && ViewA.SelectedText == "subtotal",
             "clangd cross-file definition");
-        Console.WriteLine("clangd passed: tokens, diagnostics, signature, completion, rename preview and cross-file F12.");
+        Console.WriteLine("clangd passed: tokens, folding, diagnostics, signature, completion, rename preview and cross-file F12.");
     }
 }

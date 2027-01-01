@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../EditorKit.Workspace/EditorKit.Workspace.csproj" />
+    <PackageReference Include="HtmlAgilityPack" />
+    <PackageReference Include="Acornima" />
+    <ProjectReference Include="../../src/EditorKit.JavaScript/EditorKit.JavaScript.csproj" />
+    <ProjectReference Include="../../src/EditorKit.Json/EditorKit.Json.csproj" />
+  </ItemGroup>
+</Project>

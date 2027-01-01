@@ -7,7 +7,9 @@
     <PackageTags>$(PackageTags);lsp;language-server;stdio</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="EditorKit.Workspace.Lsp" />
     <ProjectReference Include="../EditorKit.Core/EditorKit.Core.csproj" />
+    <Compile Include="../Shared/Text/SnapshotSplice.cs" Link="Shared/SnapshotSplice.cs" />
     <PackageReference Include="StreamJsonRpc" />
   </ItemGroup>
   <!-- MessagePack's StringTools dependency ships a runtime DLL but no reference assembly.
