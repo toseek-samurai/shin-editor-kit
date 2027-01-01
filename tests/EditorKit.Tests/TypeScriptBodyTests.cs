@@ -6,6 +6,33 @@ namespace EditorKit.Tests;
 
 public sealed partial class TypeScriptOutputTests
 {
+    [Fact]
+    public void OutputTypeUsesTypeScriptCasingEvenForCaseInsensitiveHostDictionaries()
+    {
+        using var service = new TypeScriptLanguageService(() => throw new InvalidOperationException());
+        var schemas = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Reply"] = JsonElement.Parse("""{"type":"string"}""")
+        };
+        Assert.Throws<ArgumentException>(() =>
+            service.CreateFunctionBody(new([]), new() { Schemas = schemas, OutputType = "reply" }));
+    }
+
+    [Fact(Skip = Optional, SkipUnless = nameof(Configured))]
+    public async Task FunctionBodyOwnsItsSchemaAfterTheHostReleasesTheDocument()
+    {
+        using var service = new TypeScriptLanguageService(() => Create());
+        EditorLanguage language;
+        using (var document = JsonDocument.Parse("""{"type":"string"}"""))
+        {
+            var schemas = new Dictionary<string, JsonElement> { ["Reply"] = document.RootElement };
+            language = service.CreateFunctionBody(new([]), new() { Schemas = schemas, OutputType = "Reply" });
+            schemas.Clear();
+        }
+        var analysis = await language.Analyzer!.AnalyzeAsync(new EditorDocument("return 42;").Snapshot, Token);
+        Assert.Contains(analysis.Diagnostics, issue => issue.Code == "TS2322");
+    }
+
     [Fact(Skip = Optional, SkipUnless = nameof(Configured))]
     public async Task NamedArgumentsRespectNonEmptyArraysNullableElementsAndGuardScope()
     {

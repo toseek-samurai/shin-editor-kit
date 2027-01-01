@@ -115,9 +115,9 @@ public sealed record JavaScriptFunction(string Path, string ReturnType,
 /// document-local symbols or more precise function contracts by exact path.</summary>
 public sealed class JavaScriptContext
 {
-    /// <summary>Optional JSON Schema for local, advisory return checks. The host owns
-    /// full validation. Supply a detached element; null means no JSON return contract.</summary>
-    public JsonElement? OutputSchema { get; init; }
+    /// <summary>Optional JSON Schema for advisory return checks, detached on assignment.
+    /// The host owns full validation. Null means no JSON return contract.</summary>
+    public JsonElement? OutputSchema { get; init => field = value?.Clone(); }
 
     /// <summary>Inspect direct static accesses to host records. Only records explicitly marked
     /// AdditionalProperties=false are complete enough for unknown-member diagnostics.</summary>

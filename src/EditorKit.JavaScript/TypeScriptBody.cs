@@ -8,7 +8,8 @@ namespace EditorKit.JavaScript;
 public sealed record TypeScriptBodyOptions
 {
     /// <summary>JSON Schema shapes by simple or namespace-qualified name. Refer to a named
-    /// type in a JavaScriptMember.Type, or use a local #/$defs/Name reference in another shape.</summary>
+    /// type in a JavaScriptMember.Type, or use a local #/$defs/Name reference in another shape.
+    /// CreateFunctionBody captures the shapes before returning; the host can then dispose their documents.</summary>
     public IReadOnlyDictionary<string, JsonElement> Schemas { get; init; } = new Dictionary<string, JsonElement>();
 
     /// <summary>Optional name from Schemas to check return statements against. Does not constrain inference.</summary>
@@ -66,9 +67,11 @@ public sealed class TypeScriptBody : ILanguageAnalyzer, ICompletionProvider, ISi
     {
         this.service = service;
         this.context = context;
-        if (options.OutputType != null && !options.Schemas.ContainsKey(options.OutputType))
+        // Requests may run long after the caller has disposed the owning JsonDocument.
+        var schemas = options.Schemas.ToDictionary(p => p.Key, p => p.Value.Clone(), StringComparer.Ordinal);
+        if (options.OutputType != null && !schemas.ContainsKey(options.OutputType))
             throw new ArgumentException("Unknown output type.", nameof(options));
-        this.options = options with { Schemas = new Dictionary<string, JsonElement>(options.Schemas) };
+        this.options = options with { Schemas = schemas };
     }
 
     private Task<JsonElement> Request(string op, TextSnapshot source, int offset, CancellationToken token)

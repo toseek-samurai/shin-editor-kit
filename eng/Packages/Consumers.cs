@@ -7,7 +7,7 @@ namespace EditorKit.Packaging;
 
 internal static class Consumers
 {
-    public static void Check(PackageSet packages)
+    public static void Check(PackageSet packages, int? soakSeconds)
     {
         var temp = Directory.CreateTempSubdirectory("EditorKit-hosts-");
         try
@@ -22,6 +22,8 @@ internal static class Consumers
                 Run("samples/EditorKit.WpfProbe", root, config, packages);
                 Run("samples/EditorKit.WinForms", root, config, packages);
             }
+            if (soakSeconds is not null)
+                Run("benchmarks/EditorKit.TypeScriptSoak", root, config, packages, soakSeconds);
         }
         finally { temp.Delete(recursive: true); }
     }
@@ -58,7 +60,7 @@ internal static class Consumers
         return config;
     }
 
-    private static void Run(string source, string root, string config, PackageSet packages)
+    private static void Run(string source, string root, string config, PackageSet packages, int? soakSeconds = null)
     {
         var name = Path.GetFileName(source);
         var host = Path.Combine(root, name);
@@ -75,8 +77,15 @@ internal static class Consumers
             </PropertyGroup>
             """));
         var expected = new HashSet<string> { "Shin.EditorKit.Core" };
-        bool runtime = packages.IncludesRuntime && name == "EditorKit.Tests";
-        if (runtime)
+        bool runtime = packages.IncludesRuntime && (name == "EditorKit.Tests" || soakSeconds is not null);
+        if (soakSeconds is not null)
+        {
+            // The standalone benchmark already references both packages. Use the isolated central pins.
+            project.Descendants("PackageVersion").Remove();
+            expected.Add("Shin.EditorKit.JavaScript");
+            expected.Add(TypeScriptAssets.Id);
+        }
+        else if (runtime)
         {
             expected.Add(TypeScriptAssets.Id);
             project.Add(new XElement("ItemGroup",
@@ -110,12 +119,45 @@ internal static class Consumers
         if (name == "EditorKit.Tests")
         {
             Dotnet.Run("test", "--project", path, "-c", "Release", "--no-build", "--no-restore");
+            RunBoundedSqlTests(output);
             if (runtime) VerifyPublished(path, root);
         }
         else
         {
-            Dotnet.Run(Path.Combine(output, name + ".dll"), "--smoke");
+            Dotnet.Run(Path.Combine(output, name + ".dll"),
+                soakSeconds?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "--smoke");
         }
+    }
+
+    private static void RunBoundedSqlTests(string output)
+    {
+        // The previous escaped-literal regression could exhaust the heap even on a short draft.
+        // Constrain only this consumer process, not restore, compilation or the TypeScript worker.
+        Console.WriteLine("Repeating installed SQL, plan and template tests with a 256 MiB managed heap.");
+        var start = new ProcessStartInfo("dotnet") { WorkingDirectory = output, UseShellExecute = false };
+        start.Environment["DOTNET_GCHeapHardLimit"] = "10000000"; // Hex, in bytes.
+        start.ArgumentList.Add("EditorKit.Tests.dll");
+        start.ArgumentList.Add("-failSkips");
+        string[] suites = ["EditorKit.Tests.SqlTests", "EditorKit.Tests.PostgresPlanTests", "EditorKit.Tests.TemplateTests"];
+        foreach (var suite in suites)
+        {
+            start.ArgumentList.Add("-class");
+            start.ArgumentList.Add(suite);
+        }
+        string report = Path.Combine(output, "sql-limited.xml");
+        start.ArgumentList.Add("-xml");
+        start.ArgumentList.Add(report);
+        using var process = Process.Start(start)!;
+        if (!process.WaitForExit(TimeSpan.FromMinutes(2)))
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+            throw new TimeoutException("Bounded SQL tests did not finish.");
+        }
+        if (process.ExitCode != 0) throw new InvalidOperationException("Bounded SQL tests failed.");
+        var classes = XDocument.Load(report).Descendants("test").Select(t => (string?)t.Attribute("type"));
+        if (suites.Except(classes, StringComparer.Ordinal).Any())
+            throw new InvalidDataException("Bounded SQL verification missed a test class.");
     }
 
     private static void VerifyPublished(string project, string root)

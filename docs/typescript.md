@@ -33,9 +33,16 @@ outstanding results for the old context. Cast the analyzer to `TypeScriptBody`
 for async static call discovery and explicit output inference. Never automatically
 apply inferred schemas.
 
+Starting with RC.11, `CreateFunctionBody` snapshots the schema dictionary
+and detaches its elements before returning. Keep the owning `JsonDocument`
+alive until then. On older packages pass detached elements. Use the exact
+case of the schema key for `OutputType`, even with a case-insensitive host
+dictionary. Recreate the language for a changed contract, even when the
+source text is unchanged.
+
 ## Native checking in RC.10
 
-The RC.10 candidate adds native TypeScript 7.1.2 diagnostics to the packaged
+RC.10 adds native TypeScript 7.1.2 diagnostics to the packaged
 `TypeScriptRuntime.CreateProvider()`. It checks a virtual body with the
 provided contracts and standard library, not a file in the caller's project.
 The worker updates snapshots between requests. Positions still refer to the

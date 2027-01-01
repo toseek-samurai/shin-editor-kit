@@ -27,6 +27,13 @@ if (args is ["stage-runtime", var destination] && File.Exists("EditorKit.slnx"))
 
 var includeRuntime = args.LastOrDefault() == "--with-typescript";
 if (includeRuntime) args = args[..^1];
+int? soakSeconds = null;
+if (includeRuntime && args is ["verify", .., "--soak-seconds", var duration] &&
+    int.TryParse(duration, out int seconds) && seconds is >= 1 and <= 7200)
+{
+    soakSeconds = seconds;
+    args = args[..^2];
+}
 string? baseline = null;
 if (args is ["pack", .., "--baseline", var baselinePath] && !baselinePath.StartsWith("--", StringComparison.Ordinal))
 {
@@ -37,7 +44,7 @@ if (args.Length is < 1 or > 2 || args[0] is not ("pack" or "inspect" or "verify"
     args.ElementAtOrDefault(1)?.StartsWith("--", StringComparison.Ordinal) == true ||
     !File.Exists("EditorKit.slnx"))
 {
-    Console.Error.WriteLine("From the checkout root: dotnet run --project eng/Packages -- pack|inspect|verify [directory] [--baseline directory (pack only)] [--with-typescript]");
+    Console.Error.WriteLine("From the checkout root: dotnet run --project eng/Packages -- pack|inspect|verify [directory] [--baseline directory (pack only)] [--soak-seconds 1-7200 (verify with runtime only)] [--with-typescript]");
     return 2;
 }
 
@@ -82,7 +89,7 @@ try
     }
 
     packages.Inspect(writeChecksums: args[0] == "pack");
-    if (args[0] == "verify") Consumers.Check(packages);
+    if (args[0] == "verify") Consumers.Check(packages, soakSeconds);
     return 0;
 }
 catch (Exception error)

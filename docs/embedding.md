@@ -156,9 +156,10 @@ The function-body adapter is a bounded syntax and static binding service
 ### Return contracts
 
 An async function body can have an optional JSON Schema for its return value.
-Set it on the document's own context, not the shared catalog. Use a detached
-JsonElement. Changing that contract requires a new language, even if the source
-does not change.
+Set it on the document's own context, not the shared catalog. Starting with
+RC.11 the context detaches the element on assignment. On RC.10 and earlier
+pass a detached element (for example, `document.RootElement.Clone()`).
+Changing the contract requires a new language, even if the source does not change.
 
 ```csharp
 using System.Text.Json;
@@ -228,11 +229,11 @@ This declaration describes inference only; it grants no runtime permissions.
 
 Keep normal typing on the in-process JavaScript analyzer. For an explicit
 return-type check, add the [optional runtime](packaging.md#optional-typescript-runtime)
-alongside the JavaScript library. Pin both to the same candidate:
+alongside the JavaScript library. Pin both to the same version:
 
 ```xml
-<PackageReference Include="Shin.EditorKit.JavaScript" Version="[1.0.0-rc.9]" />
-<PackageReference Include="Shin.EditorKit.TypeScript.Runtime" Version="[1.0.0-rc.9]" />
+<PackageReference Include="Shin.EditorKit.JavaScript" Version="[1.0.0-rc.10]" />
+<PackageReference Include="Shin.EditorKit.TypeScript.Runtime" Version="[1.0.0-rc.10]" />
 ```
 
 Create the provider once on a background thread. The factory verifies the

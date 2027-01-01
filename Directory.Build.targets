@@ -12,11 +12,13 @@
 
   <PropertyGroup Condition="'$(EditorKitBaselineDirectory)' != '' and '$(IsPackable)' == 'true'">
     <PackageValidationBaselinePath>$(EditorKitBaselineDirectory)/$(PackageId).$(EditorKitBaselineVersion).nupkg</PackageValidationBaselinePath>
+    <!-- Freeze the 1.0 surface against RC.10, including accidental public additions. -->
+    <EnableStrictModeForBaselineValidation>true</EnableStrictModeForBaselineValidation>
   </PropertyGroup>
   <Target Name="CheckEditorKitBaseline" BeforeTargets="RunPackageValidation"
           Condition="'$(EditorKitBaselineDirectory)' != '' and '$(IsPackable)' == 'true'">
     <Error Condition="!Exists('$(PackageValidationBaselinePath)')" Text="Missing baseline for $(MSBuildProjectName)." />
-    <Message Importance="high" Text="ApiCompat: $(MSBuildProjectName) vs $(EditorKitBaselineVersion)" />
+    <Message Importance="high" Text="ApiCompat: $(MSBuildProjectName) vs $(EditorKitBaselineVersion) (strict=$(EnableStrictModeForBaselineValidation))" />
   </Target>
 
   <!-- The GitHub Source Link provider in SDK 10 rejects Git SHA-256 revision IDs.

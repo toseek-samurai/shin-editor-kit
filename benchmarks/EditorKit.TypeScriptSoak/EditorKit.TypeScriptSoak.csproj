@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Run separately from the solution, as a consumer of the selected package set. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <EditorKitVersion Condition="'$(EditorKitVersion)' == '' and '$(VersionSuffix)' != ''">$(VersionPrefix)-$(VersionSuffix)</EditorKitVersion>
+    <EditorKitVersion Condition="'$(EditorKitVersion)' == ''">$(VersionPrefix)</EditorKitVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Shin.EditorKit.JavaScript;Shin.EditorKit.TypeScript.Runtime" Version="[$(EditorKitVersion)]" />
+    <PackageReference Include="Shin.EditorKit.JavaScript" />
+    <PackageReference Include="Shin.EditorKit.TypeScript.Runtime" />
+  </ItemGroup>
+</Project>

@@ -1,11 +1,11 @@
 # Shin EditorKit package verification and release checklist
 
-Shin EditorKit **1.0.0-rc.9** is a [published prerelease](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.9).
-The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/52981476932)
-built the RC.9 candidate from revision `2791ada`. [Install from NuGet](package.md) to use it.
-RC.10 extends [TypeScript authoring](typescript.md) and is not published yet.
-Results for the
-[previous beta builds](beta.md) are not RC results. The [workflow](../.github/workflows/ci.yml) and the
+Shin EditorKit **1.0.0-rc.10** is a [published prerelease](https://www.nuget.org/packages/Shin.EditorKit.Core/1.0.0-rc.10).
+The [CI run](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/53042443781)
+built revision `5a62a8c`. The [publication workflow](https://github.com/toseek-samurai/shin-editor-kit/actions/runs/53058538886)
+published those packages, including the [TypeScript 7 checker](typescript.md). See [installation](package.md).
+The source tree targets **1.0.0-rc.11**. Neither the [previous beta builds](beta.md)
+nor the published RC.10 results qualify a new candidate. The [workflow](../.github/workflows/ci.yml) and the
 [.NET verification tool](../eng/Packages) only build and test. Neither creates
 a release, reserves an ID, requests publishing access or uploads to NuGet.
 
@@ -40,11 +40,11 @@ field still names HEAD. Never release such a build.
 ## API baseline
 
 Compare **all nine libraries**, including WPF, against the actual signed
-RC.9 archives published on nuget.org. Run from a clean candidate checkout:
+RC.10 archives published on nuget.org. Run from a clean candidate checkout:
 
 ```sh
-dotnet run --project eng/Packages -c Release -- pack artifacts/rc.10 --baseline artifacts/api-baseline --with-typescript
-dotnet run --project eng/Packages -c Release -- verify artifacts/rc.10 --with-typescript
+dotnet run --project eng/Packages -c Release -- pack artifacts/rc.11 --baseline artifacts/api-baseline --with-typescript
+dotnet run --project eng/Packages -c Release -- verify artifacts/rc.11 --with-typescript
 ```
 
 `--baseline` names a cache separate from candidate output. The producer downloads
@@ -56,7 +56,8 @@ artifact (except the added gallery signature), then review the pins and version
 together. The SDK receives explicit `Shin.EditorKit.*` package paths; assembly
 names remain `EditorKit.*`. CI uploads only the new candidate and its symbols.
 
-The SDK checks backward compatibility, including parameter names. It does not guarantee source
+For the 1.0 freeze the SDK uses strict baseline validation in both directions,
+including parameter names. Review additions as well as removals. It does not guarantee source
 compatibility for every overload, binary binding in older hosts, or runtime
 behavior. Rebuild consumers. The asset-only runtime is verified separately.
 Packing without `--baseline` is a local packaging check, not RC qualification.
@@ -85,8 +86,8 @@ and npm SHA-512 integrity values for [TypeScript 7.1.2](https://registry.npmjs.o
 and [Day.js 1.11.23](https://registry.npmjs.org/dayjs/1.11.23) on updates.
 Review the selected files and [payload fingerprints](../src/EditorKit.JavaScript/RuntimePayload.cs)
 separately. The pack includes Node, native tsc, the TypeScript 7 API, typescript.js, ECMAScript declarations,
-selected library types and upstream notices, not npm, npx, the CLI or vendor
-JavaScript implementations. The runtime has no library DLL or symbol package.
+selected library types and upstream notices. It does not ship npm, npx or
+the implementations of Lodash and Day.js. The runtime has no library DLL or symbol package.
 
 The [transitive targets](../eng/TypeScriptRuntime/Shin.EditorKit.TypeScript.Runtime.targets)
 copy common files and one native Node/tsc pair to `EditorKit-TypeScript/` beside
@@ -166,7 +167,13 @@ The temporary restore cache and build outputs are removed after the run; the inp
 is preserved. [Avalonia build telemetry](https://github.com/AvaloniaUI/Avalonia/wiki/Telemetry)
 is disabled for the check so its collector does not hold the Windows cache open.
 
-With `--with-typescript`, only the test consumer opts into the runtime. The
+After the full installed test run, a separate process repeats SQL, PostgreSQL
+plan and template tests with a 256 MiB managed heap limit and a two-minute
+deadline. Failure, skipped tests or a missing suite stop verification. The
+limit does not cover process RSS, package restore, the UI or compiler workers.
+
+With `--with-typescript`, the test consumer and the optional endurance
+probe opt into the runtime. The
 verifier also publishes that host to a separate directory and runs the checker
 tests with an empty PATH, no external tool overrides and no skipped tests.
 An invalid parent `NODE_OPTIONS` value catches accidental inheritance by Node.
@@ -198,6 +205,9 @@ The ordinary sample hosts must not pick up the runtime.
 - Run the [API baseline](#api-baseline) and repeat the [SQL checks](stage-5.md#validation-boundary)
   with the installed candidate. Keep escaped literals, unfinished input, offsets
   and later completions covered, including in a memory-limited process.
+- Run the [TypeScript endurance probe](performance.md#typescript-service-endurance)
+  against the candidate with its bundled runtime. Record the artifact, platform,
+  worker lifetimes and memory trend separately from the desktop measurements.
 - Recheck the final candidate in a clean consumer, complete the required
   [accessibility and display checks](stage-6.md#input-and-accessibility) and
   run the same release artifacts on all supported platforms.

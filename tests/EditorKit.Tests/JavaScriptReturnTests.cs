@@ -30,6 +30,17 @@ public sealed class JavaScriptReturnTests
         [.. (await Analyzer(expected).AnalyzeAsync(new EditorDocument(source).Snapshot, Token)).Diagnostics];
 
     [Fact]
+    public async Task OutputContractSurvivesClosingTheHostDocument()
+    {
+        JavaScriptContext context;
+        using (var document = JsonDocument.Parse("""{"type":"integer"}"""))
+            context = new([]) { OutputSchema = document.RootElement };
+        var language = JavaScriptLanguage.CreateFunctionBody(context);
+        var analysis = await language.Analyzer!.AnalyzeAsync(new EditorDocument("return false;").Snapshot, Token);
+        Assert.Equal("js.return.type", Assert.Single(analysis.Diagnostics).Code);
+    }
+
+    [Fact]
     public void AnExplicitObserverCanReadAPublishedArrayWithoutErasingItsType()
     {
         var result = Infer("""

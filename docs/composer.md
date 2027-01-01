@@ -1,6 +1,6 @@
 # Rich message input
 
-**RC.7 candidate.** Use matching Shin.EditorKit.Avalonia and Shin.EditorKit.Markdown packages.
+Use matching Shin.EditorKit.Avalonia and Shin.EditorKit.Markdown packages (RC.7 or later).
 The Avalonia control has no Markdown or network dependency. It hosts a multiline native
 TextBox; the model in Core is independent of the UI. Hosts can store runs instead of Markdown.
 

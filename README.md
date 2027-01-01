@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="#try-the-playground">Try the Playground</a> &nbsp; / &nbsp;
-  <a href="https://www.nuget.org/packages/Shin.EditorKit.Avalonia/1.0.0-rc.9">NuGet</a> &nbsp; / &nbsp;
+  <a href="https://www.nuget.org/packages/Shin.EditorKit.Avalonia/1.0.0-rc.10">NuGet</a> &nbsp; / &nbsp;
   <a href="docs/package.md">Quickstart</a> &nbsp; / &nbsp;
   <a href="docs/README.md">Documentation</a> &nbsp; / &nbsp;
   <a href="https://github.com/toseek-samurai/shin-editor-kit/actions/workflows/ci.yml">CI</a>
@@ -23,7 +23,9 @@ Type `p.` in a SQL template and see columns from your catalog. Move inside
 `${productId}` and get JavaScript names instead. Pin the original on the right
 while you experiment on the left. The Playground supplies the schema, so no database is needed.
 
-**New in the RC.10 candidate:** [TypeScript bodies](docs/typescript.md) get native TypeScript 7 diagnostics and configurable static checks for host APIs.
+**RC.11 in source:** JavaScript and TypeScript editors keep their own copies of host schemas. [Candidate checks](docs/packaging.md#stable-readiness) compare all nine library APIs with RC.10.
+
+**On NuGet in RC.10:** [TypeScript bodies](docs/typescript.md) get native TypeScript 7 diagnostics and configurable static checks for host APIs.
 
 **In RC.7:** [MessageComposer](docs/composer.md) edits rich messages with native text input, inline styles and Markdown storage.
 
@@ -41,12 +43,12 @@ See the [guided tour](docs/playground.md) for more examples and shortcuts.
 
 ## Put an editor in your app
 
-**1.0.0-rc.9** is available on [NuGet](https://www.nuget.org/packages/Shin.EditorKit.Avalonia/1.0.0-rc.9)
+**1.0.0-rc.10** is available on [NuGet](https://www.nuget.org/packages/Shin.EditorKit.Avalonia/1.0.0-rc.10)
 as a prerelease. In an Avalonia 12 app targeting .NET 10, add the control and JSON provider:
 
 ```sh
-dotnet package add Shin.EditorKit.Avalonia --version "[1.0.0-rc.9]"
-dotnet package add Shin.EditorKit.Json --version "[1.0.0-rc.9]"
+dotnet package add Shin.EditorKit.Avalonia --version "[1.0.0-rc.10]"
+dotnet package add Shin.EditorKit.Json --version "[1.0.0-rc.10]"
 ```
 
 Create the editor on the UI thread after Avalonia starts. This schema allows two values for `mode`:

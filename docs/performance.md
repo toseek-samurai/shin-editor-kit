@@ -149,6 +149,36 @@ the first minute and remained so. Occupied managed memory after collection was
 This short synthetic run does not measure presentation latency or establish the
 memory behavior of a long-running host.
 
+## TypeScript service endurance
+
+From the matching checkout, use a [verified candidate](packaging.md#api-baseline)
+with its runtime. For a downloaded CI artifact replace the directory below
+with the extracted folder containing `SHA256SUMS`. Do not repack it.
+
+```sh
+dotnet run --project eng/Packages -c Release -- verify artifacts/rc.11 --soak-seconds 1800 --with-typescript
+```
+
+This adds an isolated [console consumer](../benchmarks/EditorKit.TypeScriptSoak)
+after the ordinary tests and desktop smokes. It restores Core, JavaScript and
+the runtime from that candidate and checks their package hashes. Use 1-7,200
+active seconds, plus 30-40 seconds to check idle exit. The long run is opt-in.
+
+Each cycle changes a field to one from a different contract, verifies the
+diagnostic offset, undoes the edit and checks completion against the current
+contract. The next cycle exchanges the two names. Every tenth cycle cancels
+a queued request; every twentieth also infers the output. No script executes.
+
+Read minute samples separately: `cycleP95ms` covers the sequence of operations,
+not a single keypress, UI latency or the 75 ms pause. `live` counts recent
+document objects after forced collection; `snapshots` counts the corresponding
+edited revisions passed to the checker. The probe allows one of each to
+remain alive while unwinding the last request. `managed` is
+occupied managed heap; `host`, `node` and `tsc` are separate working sets in
+MiB. Do not sum them as unique physical memory. Inspect the trend, not just
+the last sample. The probe checks that both private workers disappear after
+inactivity, handle another cycle after restart and exit on disposal.
+
 ## Large files
 
 ```sh
